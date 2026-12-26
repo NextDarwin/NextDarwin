@@ -1,5 +1,6 @@
 // NSLayoutConstraint.m - Auto Layout constraints, kept as data
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 
 // a new constant asks the holding view to lay out again through _pdLayoutConstraints, which AppKit adds
 #import <Foundation/NSLayoutConstraint.h>
@@ -119,10 +120,25 @@
     return _active;
 }
 
-// the closest view holding both items, or the superview of a lone item for its size
+// a layout guide is laid out by the view that owns it
+static id PDLayoutItemView(id item) {
+    return [item respondsToSelector:@selector(owningView)] ? [item performSelector:@selector(owningView)] : item;
+}
+
+// the closest view holding both items, or the superview of a lone item for its size; a guide's own view holds what
+// relates the guide to that view
 static id PDHoldingView(id first, id second) {
-    if (second == nil || second == first)
+    BOOL guide = PDLayoutItemView(first) != first || (second != nil && PDLayoutItemView(second) != second);
+
+    first = PDLayoutItemView(first);
+    second = PDLayoutItemView(second);
+    if (first == nil)
+        return nil;
+    if (second == nil || second == first) {
+        if (guide)
+            return first;
         return [first respondsToSelector:@selector(superview)] && [first superview] ? [first superview] : first;
+    }
     for (id view = first; view != nil; view = [view respondsToSelector:@selector(superview)] ? [view superview] : nil) {
         for (id other = second; other != nil; other = [other respondsToSelector:@selector(superview)] ? [other superview] : nil)
             if (other == view)
@@ -158,9 +174,5 @@ static id PDHoldingView(id first, id second) {
     [old release];
 }
 
-// changes take effect at once, there is nothing to animate
-- (id)animator {
-    return self;
-}
 
 @end

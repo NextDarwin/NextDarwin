@@ -7,6 +7,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #import <AppKit/NSSlider.h>
+#import <objc/runtime.h>
 
 @implementation NSSlider
 
@@ -141,6 +142,28 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     [[self selectedCell] moveRight:sender];
     [self sendAction:[self action] to:[self target]];
     [self setNeedsDisplay:YES];
+}
+
+static char PDNeutralValueKey, PDSliderTintProminenceKey;
+
+-(double)neutralValue {
+   NSNumber *value=objc_getAssociatedObject(self,&PDNeutralValueKey);
+
+   return value!=nil ? [value doubleValue] : [self minValue];
+}
+
+-(void)setNeutralValue:(double)value {
+   objc_setAssociatedObject(self,&PDNeutralValueKey,[NSNumber numberWithDouble:value],OBJC_ASSOCIATION_RETAIN);
+   [self setNeedsDisplay:YES];
+}
+
+-(NSTintProminence)tintProminence {
+   return [objc_getAssociatedObject(self,&PDSliderTintProminenceKey) integerValue];
+}
+
+-(void)setTintProminence:(NSTintProminence)prominence {
+   objc_setAssociatedObject(self,&PDSliderTintProminenceKey,prominence ? [NSNumber numberWithInteger:prominence] : nil,OBJC_ASSOCIATION_RETAIN);
+   [self setNeedsDisplay:YES];
 }
 
 @end

@@ -113,6 +113,10 @@ typedef struct _NSZone NSZone;
 #define NS_SWIFT_UNAVAILABLE(msg) __attribute__((availability(swift, unavailable, message = msg)))
 #endif
 
+#ifndef NS_UNAVAILABLE
+#define NS_UNAVAILABLE __attribute__((unavailable))
+#endif
+
 #ifndef FOUNDATION_EXPORT
     #ifdef __cplusplus
         #define FOUNDATION_EXPORT extern "C"

@@ -1,5 +1,6 @@
 // NSLayoutConstraint.h - Auto Layout constraints, kept as data
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 
 // Foundation owns the class as CoreAutoLayout does on macOS, AppKit lays views out with it
 #import <Foundation/NSObject.h>
@@ -68,7 +69,5 @@ typedef NS_ENUM(NSInteger, NSLayoutAttribute) {
 @property (getter=isActive) BOOL active;
 @property BOOL shouldBeArchived;
 @property (copy) NSString *identifier;
-
-- (id)animator;
 
 @end

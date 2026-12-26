@@ -18,6 +18,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/NSApplication.h>
 #import <AppKit/NSEvent.h>
 #import <AppKit/NSWindow-Private.h>
+#import <AppKit/NSView-Private.h>
+#import <AppKit/PDAnimator.h>
 #import <AppKit/NSCursor.h>
 #import <AppKit/NSCursorRect.h>
 #import <AppKit/NSTrackingArea.h>
@@ -532,6 +534,8 @@ static inline void buildTransformsIfNeeded(NSView *self) {
 }
 
 -(void)setAlphaValue:(CGFloat)alpha {
+   if(PDAnimatorWillSetValue(self,@"alphaValue",PDAnimatedFloatValue(alpha)))
+    return;
    alpha=MAX(0,MIN(1,alpha));
    objc_setAssociatedObject(self,@selector(alphaValue),[NSNumber numberWithDouble:alpha],OBJC_ASSOCIATION_RETAIN);
    [_layer setOpacity:alpha];
@@ -848,6 +852,8 @@ static inline void buildTransformsIfNeeded(NSView *self) {
 // as on macOS, a frame change goes through -setFrameOrigin: and -setFrameSize:, so a
 // subclass that overrides either one sees every resize
 -(void)setFrame:(NSRect)frame {
+   if(PDAnimatorWillSetValue(self,@"frame",PDAnimatedRectValue(frame)))
+    return;
    if(getenv("PD_CA_TRACE"))
     fprintf(stderr,"PD-CA view %s %p setFrame: %g %g %g %g\n",object_getClassName(self),self,frame.origin.x,frame.origin.y,frame.size.width,frame.size.height);
    if(!NSEqualPoints(frame.origin,_frame.origin))
@@ -974,6 +980,8 @@ static void updateMetalLayer(NSView *self){
 }
 
 -(void)setFrameSize:(NSSize)size {
+   if(PDAnimatorWillSetValue(self,@"frameSize",PDAnimatedSizeValue(size)))
+    return;
    if(getenv("PD_CA_TRACE"))
     fprintf(stderr,"PD-CA view %s %p setFrameSize: %g %g\n",object_getClassName(self),self,size.width,size.height);
    NSRect frame=_frame;
@@ -983,6 +991,8 @@ static void updateMetalLayer(NSView *self){
 }
 
 -(void)setFrameOrigin:(NSPoint)origin {
+   if(PDAnimatorWillSetValue(self,@"frameOrigin",PDAnimatedPointValue(origin)))
+    return;
    NSRect frame=_frame;
 
    frame.origin=origin;
@@ -990,6 +1000,8 @@ static void updateMetalLayer(NSView *self){
 }
 
 -(void)setFrameRotation:(CGFloat)angle {
+   if(PDAnimatorWillSetValue(self,@"frameRotation",PDAnimatedFloatValue(angle)))
+    return;
    _frameRotation=angle;
    invalidateTransform(self);
    [self setNeedsDisplay:YES];
@@ -1000,6 +1012,8 @@ static void updateMetalLayer(NSView *self){
 }
 
 -(void)setBounds:(NSRect)bounds {
+    if (PDAnimatorWillSetValue(self, @"bounds", PDAnimatedRectValue(bounds)))
+        return;
     if (!NSEqualRects(bounds, _bounds)) {
         _bounds=bounds;
         if(_layer!=nil && !isSurfaceLayer(_layer))
@@ -1014,6 +1028,8 @@ static void updateMetalLayer(NSView *self){
 }
 
 -(void)setBoundsSize:(NSSize)size {
+   if(PDAnimatorWillSetValue(self,@"boundsSize",PDAnimatedSizeValue(size)))
+    return;
    NSRect bounds=[self bounds];
 
    bounds.size=size;
@@ -1022,6 +1038,8 @@ static void updateMetalLayer(NSView *self){
 }
 
 -(void)setBoundsOrigin:(NSPoint)origin {
+   if(PDAnimatorWillSetValue(self,@"boundsOrigin",PDAnimatedPointValue(origin)))
+    return;
    NSRect bounds=[self bounds];
 
    bounds.origin=origin;
@@ -1030,6 +1048,8 @@ static void updateMetalLayer(NSView *self){
 }
 
 -(void)setBoundsRotation:(CGFloat)angle {
+   if(PDAnimatorWillSetValue(self,@"boundsRotation",PDAnimatedFloatValue(angle)))
+    return;
    _boundsRotation=angle;
    invalidateTransform(self);
    [self setNeedsDisplay:YES];
@@ -2404,7 +2424,7 @@ static const NSRect *focusDamage;
 
     // drawing straight into the window's backing store is what the window server has to recopy
     if(_layer==nil && [window _isBackingContext:graphicsPort]){
-     NSRect changed=[self visibleRect];
+     NSRect changed=[self _pdVisibleDrawingRect];
 
      if(focusDamage!=NULL)
       changed=NSIntersectionRect(changed,*focusDamage);
@@ -2421,7 +2441,7 @@ static const NSRect *focusDamage;
     else
      CGContextSetCTM(graphicsPort,[self transformToWindow]);
 
-    CGContextClipToRect(graphicsPort,[self visibleRect]);
+    CGContextClipToRect(graphicsPort,[self _pdVisibleDrawingRect]);
 
     [self setUpGState];
 }
@@ -2609,7 +2629,7 @@ static const NSRect *focusDamage;
 
     NSView* child = nil;
     while ((child = [viewEnumerator nextObject])) {
-        NSRect converted=NSIntersectionRect([self convertRect:rect toView:child],[child bounds]);
+        NSRect converted=NSIntersectionRect([self convertRect:rect toView:child],[child _pdDrawingBounds]);
         if(!NSIsEmptyRect(converted)) {
          [child displayIfNeededInRect:converted];
         }
@@ -2627,7 +2647,7 @@ static const NSRect *focusDamage;
 
     NSView* child = nil;
     while ((child = [viewEnumerator nextObject])) {
-        NSRect  converted=NSIntersectionRect([self convertRect:rect toView:child],[child bounds]);
+        NSRect  converted=NSIntersectionRect([self convertRect:rect toView:child],[child _pdDrawingBounds]);
 
         if(!NSIsEmptyRect(converted)) {
             [child displayIfNeededInRectIgnoringOpacity:converted];
@@ -2659,7 +2679,7 @@ static const NSRect *focusDamage;
 -(void)displayRectIgnoringOpacity:(NSRect)rect {
    NSRect visibleRect=[self visibleRect];
 
-   rect=NSIntersectionRect(rect,visibleRect);
+   rect=NSIntersectionRect(rect,[self _pdVisibleDrawingRect]);
 
    if(NSIsEmptyRect(rect))
     return;
@@ -2686,7 +2706,7 @@ static const NSRect *focusDamage;
        NSView *child = nil;
 
        while ((child = [viewEnumerator nextObject])) {
-           NSRect check=NSIntersectionRect([self convertRect:rect toView:child],[child bounds]);
+           NSRect check=NSIntersectionRect([self convertRect:rect toView:child],[child _pdDrawingBounds]);
 
            if(!NSIsEmptyRect(check))
                [child displayRectIgnoringOpacity:check];
@@ -2730,7 +2750,7 @@ static const NSRect *focusDamage;
        while ((child = [viewEnumerator nextObject])) {
            NSRect check=[self convertRect:rect toView:child];
 
-           check=NSIntersectionRect(check,[child bounds]);
+           check=NSIntersectionRect(check,[child _pdDrawingBounds]);
 
            if(!NSIsEmptyRect(check))
                [child displayRectIgnoringOpacity:check];
@@ -2752,6 +2772,10 @@ static const NSRect *focusDamage;
         // Rects being drawn are only valid while we redraw
         clearRectsBeingRedrawn(self);
     }
+
+   // glass in front of what was drawn refracted the old pixels, the outermost display redraws it
+   if(drawingViewCount==0 && _window!=nil)
+    PDBackdropDidChange(self,[self convertRect:rect toView:nil]);
 
    // We do the flushWindow here. If any of the display* methods are being used, you want it to update on screen immediately.
    // If the view hierarchy is being displayed as needed at the end of an event, flushing will be disabled and this will just
@@ -2781,7 +2805,7 @@ static void displayIntoContext(NSView *self,NSRect rect,NSGraphicsContext *conte
    [[context focusStack] addObject:self];
    [self drawRect:rect];
    for(NSView *child in [self subviews]){
-    NSRect check=NSIntersectionRect([self convertRect:rect toView:child],[child bounds]);
+    NSRect check=NSIntersectionRect([self convertRect:rect toView:child],[child _pdDrawingBounds]);
     NSRect frame=[child frame];
 
     if(NSIsEmptyRect(check) || [child isHidden])
@@ -2805,6 +2829,88 @@ static void displayIntoContext(NSView *self,NSRect rect,NSGraphicsContext *conte
    [NSGraphicsContext saveGraphicsState];
    [NSGraphicsContext setCurrentContext:context];
    displayIntoContext(self,rect,context,YES);
+   [NSGraphicsContext restoreGraphicsState];
+   [NSGraphicsContext setCurrentContext:saved];
+}
+
+-(NSRect)_pdDrawingBounds {
+   return [self bounds];
+}
+
+-(NSArray *)_pdSubviewsInDisplayOrder {
+   return [[self _subviewsInDisplayOrderEnumerator] allObjects];
+}
+
+-(NSRect)_pdVisibleDrawingRect {
+   return [self visibleRect];
+}
+
+// one view's own drawing for a backdrop, placed by its transform to the window as when it is focused there
+static void drawViewForBackdrop(NSView *view,NSRect windowRect,CGAffineTransform base,NSGraphicsContext *context){
+   NSRect rect=NSIntersectionRect([view convertRect:windowRect fromView:nil],[view _pdVisibleDrawingRect]);
+   CGContextRef port=[context graphicsPort];
+
+   if(NSIsEmptyRect(rect))
+    return;
+   CGContextSaveGState(port);
+   CGContextSetCTM(port,CGAffineTransformConcat([view transformToWindow],base));
+   CGContextClipToRect(port,rect);
+   [[context focusStack] addObject:view];
+   [view setUpGState];
+   _NSAppearanceDrawView(view,^{ [view drawRect:rect]; });
+   [[context focusStack] removeLastObject];
+   CGContextRestoreGState(port);
+}
+
+static void drawSubtreeForBackdrop(NSView *view,NSRect windowRect,CGAffineTransform base,NSGraphicsContext *context,BOOL (^excluded)(NSView *)){
+   if([view isHidden] || (excluded!=nil && excluded(view)))
+    return;
+   if(!NSIntersectsRect([view convertRect:windowRect fromView:nil],[view _pdVisibleDrawingRect]))
+    return;
+   drawViewForBackdrop(view,windowRect,base,context);
+   for(NSView *child in [view _pdSubviewsInDisplayOrder])
+    drawSubtreeForBackdrop(child,windowRect,base,context,excluded);
+   // what a view draws over its subviews, as a background extension fills round its content
+   if([view respondsToSelector:@selector(_pdDrawOverSubviewsInRect:)]){
+    NSRect rect=NSIntersectionRect([view convertRect:windowRect fromView:nil],[view _pdVisibleDrawingRect]);
+    CGContextRef port=[context graphicsPort];
+
+    if(!NSIsEmptyRect(rect)){
+     CGContextSaveGState(port);
+     CGContextSetCTM(port,CGAffineTransformConcat([view transformToWindow],base));
+     CGContextClipToRect(port,rect);
+     [view _pdDrawOverSubviewsInRect:rect];
+     CGContextRestoreGState(port);
+    }
+   }
+}
+
+// each view on the way down to target draws itself, then the subviews below the next one on the way
+void PDDrawBackdrop(NSView *target,NSRect windowRect,CGAffineTransform base,NSGraphicsContext *context,BOOL includeTarget,BOOL (^excluded)(NSView *)){
+   NSMutableArray *path=[NSMutableArray array];
+   NSGraphicsContext *saved=[NSGraphicsContext currentContext];
+
+   for(NSView *view=target;view!=nil;view=[view superview])
+    [path insertObject:view atIndex:0];
+   [NSGraphicsContext saveGraphicsState];
+   [NSGraphicsContext setCurrentContext:context];
+   for(NSUInteger depth=0;depth<[path count];depth++){
+    NSView *view=[path objectAtIndex:depth];
+
+    if(view==target){
+     if(includeTarget)
+      drawSubtreeForBackdrop(view,windowRect,base,context,excluded);
+     break;
+    }
+    if([view isHidden])
+     break;
+    drawViewForBackdrop(view,windowRect,base,context);
+    for(NSView *child in [view _pdSubviewsInDisplayOrder]){
+     if(child==[path objectAtIndex:depth+1])
+      break;
+     drawSubtreeForBackdrop(child,windowRect,base,context,excluded);
+    }
+   }
    [NSGraphicsContext restoreGraphicsState];
    [NSGraphicsContext setCurrentContext:saved];
 }
@@ -3089,21 +3195,31 @@ static void displayIntoContext(NSView *self,NSRect rect,NSGraphicsContext *conte
    // no dictionary service
 }
 
+// the keys macOS animates for a view, each with a basic animation that takes its context's duration
 +defaultAnimationForKey:(NSString *)key {
-   return nil;
+   static NSSet *keys;
+
+   if(keys==nil)
+    keys=[[NSSet alloc] initWithObjects:@"alphaValue",@"bounds",@"boundsOrigin",@"boundsRotation",@"boundsSize",@"frame",
+     @"frameCenterRotation",@"frameOrigin",@"frameRotation",@"frameSize",nil];
+   return [keys containsObject:key]?PDAnimatorDefaultAnimation():nil;
 }
 
 -animator {
-   // changes through the animator take effect at once
-   return self;
+   return PDAnimatorProxyForObject(self);
 }
 
 -(NSDictionary *)animations {
    return _animations;
 }
 
+// the view's own animation for the key, or the class's default; NSNull in the dictionary turns a key's animation off
 -animationForKey:(NSString *)key {
-   return [_animations objectForKey:key];
+   id animation=[_animations objectForKey:key];
+
+   if(animation==nil)
+    animation=[[self class] defaultAnimationForKey:key];
+   return animation==[NSNull null]?nil:animation;
 }
 
 -(void)setAnimations:(NSDictionary *)dictionary {
@@ -3132,4 +3248,31 @@ static void displayIntoContext(NSView *self,NSRect rect,NSGraphicsContext *conte
 -(void)setWantsBestResolutionOpenGLSurface:(BOOL)value {
    objc_setAssociatedObject(self,@selector(wantsBestResolutionOpenGLSurface),[NSNumber numberWithBool:value],OBJC_ASSOCIATION_RETAIN);
 }
+@end
+
+@implementation NSView (NSCompactControlSizeMetrics)
+
+static char prefersCompactControlSizeMetricsKey;
+
+-(BOOL)prefersCompactControlSizeMetrics {
+   return [objc_getAssociatedObject(self,&prefersCompactControlSizeMetricsKey) boolValue];
+}
+
+// the controls below measure themselves again and the layout that holds them is redone
+static void controlMetricsDidChange(NSView *view){
+   if([view respondsToSelector:@selector(invalidateIntrinsicContentSize)])
+    [view performSelector:@selector(invalidateIntrinsicContentSize)];
+   [view setNeedsDisplay:YES];
+   for(NSView *child in [view subviews])
+    controlMetricsDidChange(child);
+}
+
+-(void)setPrefersCompactControlSizeMetrics:(BOOL)flag {
+   if(flag==[self prefersCompactControlSizeMetrics])
+    return;
+   objc_setAssociatedObject(self,&prefersCompactControlSizeMetricsKey,flag ? [NSNumber numberWithBool:YES] : nil,OBJC_ASSOCIATION_RETAIN);
+   controlMetricsDidChange(self);
+   [self setNeedsLayout:YES];
+}
+
 @end

@@ -76,7 +76,8 @@ typedef enum {
     NSControlSizeRegular = NSRegularControlSize,
     NSControlSizeSmall = NSSmallControlSize,
     NSControlSizeMini = NSMiniControlSize,
-    NSControlSizeLarge = 3
+    NSControlSizeLarge = 3,
+    NSControlSizeExtraLarge = 4
 } NSControlSize;
 
 typedef NSUInteger NSControlTint;

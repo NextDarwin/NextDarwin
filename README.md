@@ -1,8 +1,6 @@
-# PureDarwin   [![PureDarwin Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/9kz8XXRRcT?style=flat)](https://discord.gg/9kz8XXRRcT)
+# NextDarwin
 
-![logo-sm](https://github.com/user-attachments/assets/ea4bd560-3738-4486-80ab-2f313e4a33a1)
-
-Darwin is the Open Source operating system from Apple that forms the basis for Mac OS X and PureDarwin. PureDarwin is a community project that aims to make Darwin more usable (some people think of it as the informal successor to OpenDarwin).
+Darwin is the Open Source operating system from Apple that forms the basis for Mac OS X and PureDarwin. NextDarwin is a fork of PureDarwin that aims to make it more appealing to general audience.
 
 PureDarwin builds Darwin from Apple's open source releases and fills the gaps with its own code: drivers, frameworks, a desktop and a Nix build that produces bootable images.
 

@@ -1,4 +1,4 @@
-# Contributing to PureDarwin
+# Contributing to NextDarwin
 
 Thanks for wanting to help. This document covers what we accept, from whom, and under
 what conditions. Read it before opening a pull request. A few kinds of change need a

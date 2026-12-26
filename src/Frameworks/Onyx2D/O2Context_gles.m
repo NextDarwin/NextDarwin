@@ -1,5 +1,6 @@
 // O2Context_gles.m - a window backing context that draws on the GPU where it can and on the CPU otherwise
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 #import <Onyx2D/O2Context_gles.h>
 #import <Onyx2D/O2GraphicsState.h>
 #import <Onyx2D/O2Surface.h>
@@ -2527,6 +2528,20 @@ O2ContextRef O2GLESContextCreate(void *bytes, int width, int height)
         return NULL;
     }
     return (O2ContextRef)context;
+}
+
+unsigned O2GLESContextTexture(O2ContextRef context)
+{
+    O2_GL_OP;
+    O2Context_gles *self = (O2Context_gles *)context;
+
+    if (![(id)context isKindOfClass:[O2Context_gles class]])
+        return 0;
+    dropIfStale(self);
+    if (self->_device == NULL || self->_cpuOnly)
+        return 0;
+    [self gpuWillDrawInX:0 y:0 x1:surfaceWidth(self) y1:surfaceHeight(self)];
+    return self->_device != NULL && !self->_cpuOnly ? self->_texture : 0;
 }
 
 void O2GLESContextTestFill(O2ContextRef context, int x, int y, int width, int height, float r, float g, float b, float a)

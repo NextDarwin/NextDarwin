@@ -1,5 +1,6 @@
 // NSModernAppKit.h - newer API on existing AppKit classes that current applications use
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKitExport.h>
@@ -121,8 +122,11 @@ APPKIT_EXPORT NSString *const NSImageHintUserInterfaceLayoutDirection;
 @property(readonly) NSArray *sheets;
 @end
 
+
 @interface NSView (ModernView)
 @property(readonly) NSEdgeInsets safeAreaInsets;
+@property NSEdgeInsets additionalSafeAreaInsets;
+@property(readonly) NSRect safeAreaRect;
 @property(copy) NSString *accessibilityLabel;
 @property NSUserInterfaceLayoutDirection userInterfaceLayoutDirection;
 @end

@@ -21,6 +21,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/NSAttributedString.h>
 #import <AppKit/NSRaise.h>
 #import <AppKit/NSGraphicsContext.h>
+#import <AppKit/NSItemBadge.h>
+#import <AppKit/NSView-Private.h>
 
 NSString * const NSToolbarCustomizeToolbarItemIdentifier=@"NSToolbarCustomizeToolbarItem";
 NSString * const NSToolbarFlexibleSpaceItemIdentifier=@"NSToolbarFlexibleSpaceItem";
@@ -157,6 +159,8 @@ extern NSSize _NSToolbarIconSizeSmall;
    [_paletteLabel release];
    [_menuFormRepresentation release];
    [_view release];
+   [_backgroundTintColor release];
+   [_badge release];
    [super dealloc];
 }
 
@@ -171,6 +175,8 @@ extern NSSize _NSToolbarIconSizeSmall;
    copy->_paletteLabel=[_paletteLabel copy];
    copy->_menuFormRepresentation=[_menuFormRepresentation copy];
    copy->_view=[_view copy];
+   copy->_backgroundTintColor=[_backgroundTintColor copy];
+   copy->_badge=[_badge copy];
 
    return copy;
 }
@@ -494,6 +500,80 @@ extern NSSize _NSToolbarIconSizeSmall;
    return [self constrainedSize].width;
 }
 
+-(BOOL)isBordered {
+   return _bordered;
+}
+
+-(void)setBordered:(BOOL)flag {
+   _bordered=flag;
+   [_enclosingView setNeedsDisplay:YES];
+}
+
+-(NSColor *)backgroundTintColor {
+   return _backgroundTintColor;
+}
+
+-(void)setBackgroundTintColor:(NSColor *)color {
+   color=[color copy];
+   [_backgroundTintColor release];
+   _backgroundTintColor=color;
+   [_enclosingView setNeedsDisplay:YES];
+}
+
+-(NSToolbarItemStyle)style {
+   return _style;
+}
+
+-(void)setStyle:(NSToolbarItemStyle)style {
+   _style=style;
+   [_enclosingView setNeedsDisplay:YES];
+}
+
+-(NSItemBadge *)badge {
+   return _badge;
+}
+
+-(void)setBadge:(NSItemBadge *)badge {
+   badge=[badge copy];
+   [_badge release];
+   _badge=badge;
+   [_enclosingView _pdUpdateBadge];
+}
+
+// the label's height and the gap above it, nothing in icon only mode
+-(CGFloat)_pdLabelBand {
+   if([_toolbar _pdEffectiveDisplayMode]==NSToolbarDisplayModeIconOnly)
+    return 0;
+   return [_label sizeWithAttributes:[_toolbar _labelAttributes]].height+4;
+}
+
+// where the image, or the item's view, sits in the enclosing view: centred over the label
+-(NSRect)_pdContentRectInBounds:(NSRect)bounds {
+   NSRect rect;
+
+   if([self view]!=nil)
+    return [[self view] frame];
+   rect.size=([_toolbar sizeMode]==NSToolbarSizeModeSmall) ? _NSToolbarIconSizeSmall : _NSToolbarIconSizeRegular;
+   rect.origin.y=bounds.origin.y+[self _pdLabelBand];
+   rect.origin.x=bounds.origin.x+floor((bounds.size.width-rect.size.width)/2);
+   return rect;
+}
+
+// a bordered or prominent item stands on a capsule of glass round its image or view, tinted when prominent
+-(void)_pdDrawBezelInView:(NSView *)view bounds:(NSRect)bounds dirty:(NSRect)dirty {
+   NSRect bezel;
+   NSColor *tint=nil;
+
+   if(!_bordered && _style!=NSToolbarItemStyleProminent)
+    return;
+   if([_toolbar _pdEffectiveDisplayMode]==NSToolbarDisplayModeLabelOnly && [self view]==nil)
+    return;
+   bezel=NSInsetRect([self _pdContentRectInBounds:bounds],-6,-3);
+   if(_style==NSToolbarItemStyleProminent)
+    tint=_backgroundTintColor!=nil ? _backgroundTintColor : [NSColor controlAccentColor];
+   PDDrawGlass(view,bezel,NSHeight(bezel)/2,tint,NO,dirty);
+}
+
 -(void)drawInRect:(NSRect)bounds highlighted:(BOOL)highlighted {
 
    if([_itemIdentifier isEqualToString:NSToolbarSeparatorItemIdentifier]){
@@ -504,9 +584,6 @@ extern NSSize _NSToolbarIconSizeSmall;
 
     return;
    }
-   CGFloat labelHeight=0;
-   CGFloat padding=4;
-
 
    if([_toolbar _pdEffectiveDisplayMode]!=NSToolbarDisplayModeIconOnly){
     NSMutableDictionary *attributes=[NSMutableDictionary dictionaryWithDictionary:[_toolbar _labelAttributes]];
@@ -531,34 +608,35 @@ extern NSSize _NSToolbarIconSizeSmall;
     }
 
     [_label _clipAndDrawInRect:labelRect withAttributes:attributes];
-    labelHeight=labelRect.size.height;
-    labelHeight+=padding;
    }
 
    if([_toolbar _pdEffectiveDisplayMode]!=NSToolbarDisplayModeLabelOnly){
     if([self view]==nil){
      NSImage *image=[self image];
-     NSRect   imageRect;
+     NSRect   imageRect=[self _pdContentRectInBounds:bounds];
+     // a template image on a prominent item is white over the tint
+     BOOL onTint=_style==NSToolbarItemStyleProminent && [image isTemplate];
+     BOOL layer=![self isEnabled] || onTint;
+     CGContextRef ctx=[[NSGraphicsContext currentContext] graphicsPort];
 
-     if([_toolbar sizeMode]==NSToolbarSizeModeSmall)
-      imageRect.size=_NSToolbarIconSizeSmall;
-     else
-      imageRect.size=_NSToolbarIconSizeRegular;
-
-        imageRect.origin.y=bounds.origin.y+labelHeight;
-        imageRect.origin.x=bounds.origin.x+floor((bounds.size.width-imageRect.size.width)/2);
-        CGContextRef ctx = NULL;
-        if ([self isEnabled] == NO) {
-            ctx = [[NSGraphicsContext currentContext] graphicsPort];
+        if (layer) {
+            CGContextSaveGState(ctx);
             CGContextClipToRect(ctx, imageRect);
             CGContextBeginTransparencyLayer(ctx, NULL);
         }
         [image drawInRect:imageRect fromRect:NSZeroRect operation:NSCompositeSourceOver fraction:highlighted?0.5:1.0];
+        if (onTint) {
+            [[NSColor whiteColor] set];
+            NSRectFillUsingOperation(imageRect, NSCompositeSourceAtop);
+        }
         if ([self isEnabled] == NO) {
             [[NSColor colorWithCalibratedWhite:0.0 alpha:0.33] set];
             NSRectFillUsingOperation(imageRect, NSCompositeSourceAtop);
         }
-        CGContextEndTransparencyLayer(ctx);
+        if (layer) {
+            CGContextEndTransparencyLayer(ctx);
+            CGContextRestoreGState(ctx);
+        }
     }
    }
 }

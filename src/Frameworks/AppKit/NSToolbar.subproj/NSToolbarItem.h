@@ -11,7 +11,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/AppKitExport.h>
 #import <AppKit/NSUserInterfaceValidation.h>
 
-@class NSString, NSImage, NSView, NSMenuItem, NSToolbar, NSToolbarItemView;
+@class NSString, NSImage, NSView, NSMenuItem, NSToolbar, NSToolbarItemView, NSColor, NSItemBadge;
+
+typedef NS_ENUM(NSInteger, NSToolbarItemStyle) {
+    // the item's standard appearance
+    NSToolbarItemStylePlain,
+    // a tinted background makes the item stand out, as a Done button does
+    NSToolbarItemStyleProminent,
+} NS_SWIFT_NAME(NSToolbarItem.Style);
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -52,6 +59,10 @@ APPKIT_EXPORT NSString *const NSToolbarSpaceItemIdentifier;
     NSInteger _visibilityPriority;
     BOOL _autovalidates;
     BOOL _isEnabled;
+    BOOL _bordered;
+    NSToolbarItemStyle _style;
+    NSColor *_backgroundTintColor;
+    NSItemBadge *_badge;
 }
 
 - (instancetype)initWithItemIdentifier:(NSString *)identifier;
@@ -93,6 +104,18 @@ APPKIT_EXPORT NSString *const NSToolbarSpaceItemIdentifier;
 - (void)setToolTip:(NSString *)tip;
 
 - (void)validate;
+
+// whether an image item is drawn on a bezel, NO by default
+@property(getter=isBordered) BOOL bordered;
+
+// tints the item's background when its style is prominent
+@property(nullable, copy) NSColor *backgroundTintColor;
+
+// plain by default; prominent tints the background with backgroundTintColor, or the accent colour when there is none
+@property NSToolbarItemStyle style;
+
+// a count, text or dot at the item's top trailing corner
+@property(nullable, copy) NSItemBadge *badge NS_REFINED_FOR_SWIFT;
 
 @end
 

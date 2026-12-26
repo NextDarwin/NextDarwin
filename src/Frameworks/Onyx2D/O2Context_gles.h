@@ -1,5 +1,6 @@
 // O2Context_gles.h - a window backing context that draws on the GPU where it can and on the CPU otherwise
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 #import <Onyx2D/O2Context_builtin.h>
 #import <Onyx2D/O2GLESDevice.h>
 
@@ -42,6 +43,10 @@ ONYX2D_EXPORT Class O2WindowContextClass(Class fallback);
 
 // a GLES context over caller memory (BGRA premultiplied, 4 bytes a pixel, tightly packed), NULL without a device
 ONYX2D_EXPORT O2ContextRef O2GLESContextCreate(void *bytes, int width, int height);
+// the context's pixels as a texture of the shared device, its first row the top: what the CPU drew is uploaded to it first,
+// what the GPU drew is there already and the memory behind is left as it is. The texture is the context's own and stays
+// valid while the context lives; 0 when the context does not draw on the GPU
+ONYX2D_EXPORT unsigned O2GLESContextTexture(O2ContextRef context);
 // the GPU fills a whole pixel rect with a colour (copy), the test hook the first GPU op is checked with
 ONYX2D_EXPORT void O2GLESContextTestFill(O2ContextRef context, int x, int y, int width, int height, float r, float g, float b, float a);
 

@@ -173,7 +173,7 @@ const float NSWindowEdgePad = 2;
 const float NSWindowCornerRadius = 10;
 
 #define TITLE_HEIGHT PDThemeMetric(@"windowTitleBarHeight")
-#define CORNER_RADIUS PDThemeMetric(@"windowCornerRadius")
+#define CORNER_RADIUS [[self window] _cornerRadius]
 #define CONTROL_DIAMETER PDThemeMetric(@"windowControlDiameter")
 #define CONTROL_SPACING PDThemeMetric(@"windowControlSpacing")
 #define CONTROL_INSET [self _pdControlInset]
@@ -661,7 +661,7 @@ static BOOL _pdScrolledUnder(NSView *view, NSView *frame, CGFloat barTop) {
     if(_borderType == NSWindowSheetBorderType || [window isSheet]) {
         BOOL sheetDark = [[self effectiveAppearance] _isDark];
         CGRect box = NSRectToCGRect(_frame);
-        CGFloat radius = PDThemeMetric(@"sheetCornerRadius");
+        CGFloat radius = [window _cornerRadius];
 
         O2ContextClearRect(_context, box);
         _pdOutlinePath(_context, box, radius, radius);

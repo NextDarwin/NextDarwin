@@ -1,9 +1,11 @@
 // PDControlDrawing.m - draws the macOS 15 look of the standard controls with CoreGraphics paths
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 
 // the colours and offsets are measured from macOS 15 renderings of the same cells (src/Tools/uigallery)
 
 #import "PDControlDrawing.h"
+#import <Foundation/NSBundle.h>
 #import <AppKit/NSAppearance.h>
 #import <AppKit/NSColor.h>
 #import <AppKit/NSGraphicsContext.h>
@@ -19,6 +21,37 @@
 
 BOOL PDContextIsFlipped(void) {
    return [[NSGraphicsContext currentContext] isFlipped];
+}
+
+#if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+extern uint32_t dyld_get_program_sdk_version(void);
+#endif
+
+BOOL PDUsesLiquidGlassDesign(void) {
+   static int design=-1;
+
+   if(design<0){
+    id value=[[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIDesignRequiresCompatibility"];
+    BOOL compatible=[value respondsToSelector:@selector(boolValue)] && [value boolValue];
+#if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+    uint32_t sdk=dyld_get_program_sdk_version();
+
+    // 0x1A0000 is 26.0, an executable that names no SDK is taken as current
+    if(sdk!=0 && sdk<0x1A0000)
+     compatible=YES;
+#endif
+    design=compatible ? 0 : 1;
+   }
+   return design;
+}
+
+BOOL PDUsesCompactControlMetrics(NSView *view) {
+   if(!PDUsesLiquidGlassDesign())
+    return YES;
+   for(;view!=nil;view=[view superview])
+    if([view prefersCompactControlSizeMetrics])
+     return YES;
+   return NO;
 }
 
 @interface NSWindow (PDKeyAppearance)
@@ -146,12 +179,30 @@ static void accentGradient(PDDrawContext c, CGFloat top[3], CGFloat bottom[3]) {
 }
 
 void PDDrawPushBezel(PDDrawContext c, NSRect bezel, BOOL defaulted, BOOL pressed, BOOL enabled) {
+   PDDrawPushBezelShaped(c,bezel,PDThemeMetric(@"pushButtonCornerRadius"),defaulted ? PDTintPrimary : PDTintNone,pressed,enabled);
+}
+
+// a secondary tint washes the bezel with the accent colour, the title takes the colour in full
+static void secondaryTint(PDDrawContext c, CGRect body, CGFloat radius) {
+   NSColor *accent=PDAccentColor(c);
+
+   CGContextSaveGState(port());
+   [[accent colorWithAlphaComponent:c.dark ? 0.3 : 0.16] setFill];
+   CGContextBeginPath(port());
+   addRoundedRect(port(),body,radius);
+   CGContextFillPath(port());
+   CGContextRestoreGState(port());
+}
+
+void PDDrawPushBezelShaped(PDDrawContext c, NSRect bezel, CGFloat radius, PDTint tint, BOOL pressed, BOOL enabled) {
    CGRect outer=PDRectFromTop(bezel,c.flipped,0,bezel.size.height-1);
    CGRect shadow=down(c,NSInsetRect(outer,1,0),1);
    CGRect body=PDRectFromTop(NSInsetRect(outer,1,0),c.flipped,1,outer.size.height-1);
-   CGFloat radius=PDThemeMetric(@"pushButtonCornerRadius");
+   BOOL defaulted=tint==PDTintPrimary;
 
-   if(themed(c,@"pushButton",(defaulted && enabled && c.active) ? stateOf(@"default",YES,pressed,YES) : stateOf(nil,enabled,pressed,c.active),bezel)){
+   radius=MIN(radius,outer.size.height/2);
+   // a theme's art has its own corners, it stands in only for the shape it was drawn for
+   if(radius==PDThemeMetric(@"pushButtonCornerRadius") && themed(c,@"pushButton",(defaulted && enabled && c.active) ? stateOf(@"default",YES,pressed,YES) : stateOf(nil,enabled,pressed,c.active),bezel)){
     // the default button breathes when the theme has a pulse image for it
     if(defaulted && enabled && c.active && !pressed && PDThemeHasPart(@"pushButton.default.pulse")){
      double period=PDThemeMetric(@"defaultButtonPulsePeriod") ?: 2.0;
@@ -172,6 +223,8 @@ void PDDrawPushBezel(PDDrawContext c, NSRect bezel, BOOL defaulted, BOOL pressed
     else
      // a window that is not key keeps its dark buttons dimmer
      fillGrey(body,radius-1,1,enabled ? (pressed ? 0.36 : (c.active ? 0.25 : 0.12)) : 0.12);
+    if(tint==PDTintSecondary && enabled)
+     secondaryTint(c,body,radius-1);
     return;
    }
 
@@ -196,6 +249,8 @@ void PDDrawPushBezel(PDDrawContext c, NSRect bezel, BOOL defaulted, BOOL pressed
    fillGrey(shadow,radius,0,enabled ? 0.25 : 0.12);
    fillGrey(outer,radius,0,enabled ? 0.08 : 0.05);
    fillGrey(body,radius-1,enabled ? (pressed ? 0.94 : 1.0) : 0.965,1);
+   if(tint==PDTintSecondary && enabled)
+    secondaryTint(c,body,radius-1);
 }
 
 void PDDrawSquareBezel(PDDrawContext c, NSRect bezel, BOOL pressed, BOOL enabled) {
@@ -478,10 +533,18 @@ void PDDrawProgressBar(PDDrawContext c, NSRect frame, double fraction, BOOL inde
 }
 
 void PDDrawSliderTrack(PDDrawContext c, NSRect track, BOOL vertical, CGFloat fillTo, BOOL enabled) {
+   CGFloat from=vertical ? (c.flipped ? NSMaxY(track) : NSMinY(track)) : NSMinX(track);
+
+   PDDrawSliderTrackRange(c,track,vertical,from,fillTo,PDTintPrimary,enabled);
+}
+
+// the track, filled between two points along it: from the neutral value to the knob
+void PDDrawSliderTrackRange(PDDrawContext c, NSRect track, BOOL vertical, CGFloat from, CGFloat to, PDTint tint, BOOL enabled) {
    CGFloat thick=vertical ? track.size.width : track.size.height;
    NSColor *accent=c.active ? PDAccentColor(c) : [NSColor colorWithCalibratedWhite:c.dark ? 0.36 : 0.835 alpha:1];
    NSRect fill=track;
    BOOL themedTrack=themed(c,@"sliderTrack",stateOf(vertical ? @"vertical" : nil,enabled,NO,YES),track);
+   CGFloat lo=MIN(from,to),hi=MAX(from,to);
 
    if(themedTrack)
     ;
@@ -491,22 +554,24 @@ void PDDrawSliderTrack(PDDrawContext c, NSRect track, BOOL vertical, CGFloat fil
     fillGrey(track,thick/2,0,0.09);
     fillGrey(NSInsetRect(track,0.5,0.5),thick/2,0.878,1);
    }
+   if(tint==PDTintNone)
+    return;
    if(vertical){
-    if(c.flipped){
-     fill.origin.y=fillTo;
-     fill.size.height=NSMaxY(track)-fillTo;
-    }
-    else
-     fill.size.height=fillTo-NSMinY(track);
+    fill.origin.y=MAX(lo,NSMinY(track));
+    fill.size.height=MIN(hi,NSMaxY(track))-fill.origin.y;
    }
-   else
-    fill.size.width=fillTo-NSMinX(track);
+   else {
+    fill.origin.x=MAX(lo,NSMinX(track));
+    fill.size.width=MIN(hi,NSMaxX(track))-fill.origin.x;
+   }
    if(fill.size.width<=0 || fill.size.height<=0)
     return;
    if(themed(c,@"sliderFill",stateOf(vertical ? @"vertical" : nil,enabled,NO,c.active),fill) || themedTrack)
     return;
+   if(tint==PDTintSecondary)
+    accent=[accent colorWithAlphaComponent:[accent alphaComponent]*0.5];
    if(!enabled)
-    accent=[accent colorWithAlphaComponent:0.4];
+    accent=[accent colorWithAlphaComponent:[accent alphaComponent]*0.4];
    CGContextSaveGState(port());
    [accent setFill];
    CGContextBeginPath(port());
@@ -563,26 +628,51 @@ void PDDrawStepper(PDDrawContext c, NSRect frame, BOOL enabled, BOOL upPressed, 
 }
 
 void PDDrawSegmentTrack(PDDrawContext c, NSRect track) {
-   if(themed(c,@"segmentTrack",nil,track))
+   PDDrawSegmentTrackShaped(c,track,6);
+}
+
+void PDDrawSegmentTrackShaped(PDDrawContext c, NSRect track, CGFloat radius) {
+   radius=MIN(radius,track.size.height/2);
+   if(radius==6 && themed(c,@"segmentTrack",nil,track))
     return;
    if(c.dark)
-    fillGrey(track,6,1,0.10);
+    fillGrey(track,radius,1,0.10);
    else {
-    fillGrey(track,6,0,0.065);
-    fillGrey(NSInsetRect(track,0.5,0.5),5.5,0.89,0.6);
+    fillGrey(track,radius,0,0.065);
+    fillGrey(NSInsetRect(track,0.5,0.5),radius-0.5,0.89,0.6);
    }
 }
 
 void PDDrawSegmentSelection(PDDrawContext c, NSRect segment) {
-   if(themed(c,@"segmentSelected",c.active ? nil : @"inactive",segment))
+   PDDrawSegmentSelectionShaped(c,segment,5);
+}
+
+void PDDrawSegmentSelectionShaped(PDDrawContext c, NSRect segment, CGFloat radius) {
+   radius=MIN(radius,segment.size.height/2);
+   if(radius==5 && themed(c,@"segmentSelected",c.active ? nil : @"inactive",segment))
     return;
    if(c.dark){
-    fillGrey(segment,5,1,0.28);
+    fillGrey(segment,radius,1,0.28);
     return;
    }
-   fillGrey(down(c,segment,0.5),5,0,0.18);
-   fillGrey(segment,5,0,0.05);
-   fillGrey(NSInsetRect(segment,0.5,0.5),4.5,1,1);
+   fillGrey(down(c,segment,0.5),radius,0,0.18);
+   fillGrey(segment,radius,0,0.05);
+   fillGrey(NSInsetRect(segment,0.5,0.5),radius-0.5,1,1);
+}
+
+// rounded rectangles up to the regular size, capsules above it, the radius macOS 26 gives a bezel of this height
+CGFloat PDBorderRadius(NSInteger shape, NSControlSize size, CGFloat height, BOOL compact) {
+   switch(shape){
+    case 1: // NSControlBorderShapeCapsule
+    case 3: // NSControlBorderShapeCircle
+     return height/2;
+    case 2: // NSControlBorderShapeRoundedRectangle
+     return compact ? PDThemeMetric(@"pushButtonCornerRadius") : round(height*0.29);
+    default:
+     if(compact)
+      return PDThemeMetric(@"pushButtonCornerRadius");
+     return (size==NSControlSizeLarge || size==NSControlSizeExtraLarge) ? height/2 : round(height*0.29);
+   }
 }
 
 void PDDrawSegmentDivider(PDDrawContext c, NSRect track, CGFloat x) {

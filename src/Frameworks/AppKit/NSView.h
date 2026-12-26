@@ -436,5 +436,10 @@ APPKIT_EXPORT NSString *const NSViewFocusDidChangeNotification;
 - (void)_pdSendGestureEvent:(NSEvent *)event selector:(SEL)selector;
 @end
 
+@interface NSView (NSCompactControlSizeMetrics)
+// controls in the view and its descendants are sized with the compact metrics of macOS 15 and earlier, NO by default
+@property BOOL prefersCompactControlSizeMetrics;
+@end
+
 
 NS_ASSUME_NONNULL_END

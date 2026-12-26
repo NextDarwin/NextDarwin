@@ -17,6 +17,8 @@
     CAMediaTimingFunction *_timingFunction;
     void (^_completionHandler)(void);
     BOOL _allowsImplicitAnimation;
+    BOOL _grouping, _ended;
+    NSUInteger _pendingAnimations;
 }
 
 + (void)beginGrouping;

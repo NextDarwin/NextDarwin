@@ -1,9 +1,12 @@
 // NSLayoutConstraint.m - Auto Layout constraints, kept as data
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 #import <AppKit/NSLayoutConstraint.h>
+#import <AppKit/NSLayoutGuide.h>
 #import <AppKit/NSModernAppKit.h>
 #import <AppKit/NSControl.h>
 #import <AppKit/NSCell.h>
+#import <AppKit/PDAnimator.h>
 #import <Foundation/NSArray.h>
 #import <Foundation/NSCoder.h>
 #import <Foundation/NSString.h>
@@ -22,14 +25,21 @@ const NSLayoutPriority NSLayoutPriorityDefaultLow = 250;
 - (void)_setOwner:(id)owner;
 @end
 
-// one view's edges while solving, in the coordinates of the view that holds the constraints
+@interface NSLayoutGuide (PDLayout)
+- (BOOL)_pdIsFixed;
+- (void)_pdSetFrame:(NSRect)frame;
+@end
+
+// one view's or layout guide's edges while solving, in the coordinates of the view that holds the constraints
 typedef struct {
-    NSView *view;
+    id view;
     CGFloat minX, maxX, minY, maxY;
     // edges a constraint has set in this pass: sizes give way to them
     BOOL pinMinX, pinMaxX, pinMinY, pinMaxY;
     // a view further down: only its size can be read, its edges are in another view's coordinates
     BOOL deep;
+    // the holding view itself and guides whose frame follows from their view, as the safe area's: read, never moved
+    BOOL fixed;
 } PDLayoutItem;
 
 static PDLayoutItem *itemFor(PDLayoutItem *items, NSUInteger count, id view) {
@@ -158,6 +168,41 @@ static BOOL isHorizontal(NSLayoutAttribute attribute) {
            attribute == NSLayoutAttributeTrailing || attribute == NSLayoutAttributeWidth || attribute == NSLayoutAttributeCenterX;
 }
 
+static char PDConstraintAnimationsKey;
+
+@implementation NSLayoutConstraint (NSAnimatablePropertyContainer)
+
++ (id)defaultAnimationForKey:(NSString *)key
+{
+    return [key isEqualToString:@"constant"] ? PDAnimatorDefaultAnimation() : nil;
+}
+
+- (id)animator
+{
+    return PDAnimatorProxyForObject(self);
+}
+
+- (NSDictionary *)animations
+{
+    return objc_getAssociatedObject(self, &PDConstraintAnimationsKey);
+}
+
+- (void)setAnimations:(NSDictionary *)animations
+{
+    objc_setAssociatedObject(self, &PDConstraintAnimationsKey, animations, OBJC_ASSOCIATION_COPY);
+}
+
+- (id)animationForKey:(NSString *)key
+{
+    id animation = [[self animations] objectForKey:key];
+
+    if (animation == nil)
+        animation = [[self class] defaultAnimationForKey:key];
+    return animation == [NSNull null] ? nil : animation;
+}
+
+@end
+
 @implementation NSView (NSConstraintBasedLayout)
 
 static const char constraintsKey, translatesKey;
@@ -254,25 +299,44 @@ static const char constraintsKey, translatesKey;
     NSUInteger count = [subviews count];
     BOOL flipped = [self isFlipped];
 
-    if ([constraints count] == 0 || count == 0)
+    NSArray *guides = [self layoutGuides];
+
+    if ([constraints count] == 0 || (count == 0 && [guides count] == 0))
         return;
 
-    // the views the constraints name below the direct subviews are read for their sizes
-    NSMutableArray *deeper = [NSMutableArray array];
+    // the views the constraints name below the direct subviews are read for their sizes, the guides of views below
+    // for where they are now
+    NSMutableArray *deeper = [NSMutableArray array], *otherGuides = [NSMutableArray array];
     for (NSLayoutConstraint *c in constraints)
-        for (id item in @[ [c firstItem] ?: [NSNull null], [c secondItem] ?: [NSNull null] ])
+        for (id item in @[ [c firstItem] ?: [NSNull null], [c secondItem] ?: [NSNull null] ]) {
             if (item != [NSNull null] && item != self && ![subviews containsObject:item] && [item isKindOfClass:[NSView class]] &&
                 ![deeper containsObject:item])
                 [deeper addObject:item];
+            if ([item isKindOfClass:[NSLayoutGuide class]] && [item owningView] != self && [[item owningView] isDescendantOf:self] &&
+                ![otherGuides containsObject:item])
+                [otherGuides addObject:item];
+        }
 
-    NSUInteger total = count + 1 + [deeper count];
+    NSUInteger views = count + [deeper count];
+    NSUInteger total = 1 + views + [guides count] + [otherGuides count];
     PDLayoutItem *items = calloc(total, sizeof(PDLayoutItem));
     NSRect bounds = [self bounds];
 
     items[0].view = self;
+    items[0].fixed = YES;
     items[0].minX = NSMinX(bounds), items[0].maxX = NSMaxX(bounds);
     items[0].minY = NSMinY(bounds), items[0].maxY = NSMaxY(bounds);
-    for (NSUInteger i = 0; i < total - 1; i++) {
+    for (NSUInteger i = views; i < total - 1; i++) {
+        BOOL own = i - views < [guides count];
+        NSLayoutGuide *guide = own ? [guides objectAtIndex:i - views] : [otherGuides objectAtIndex:i - views - [guides count]];
+        NSRect frame = own ? [guide frame] : [self convertRect:[guide frame] fromView:[guide owningView]];
+
+        items[i + 1].view = guide;
+        items[i + 1].fixed = !own || [guide _pdIsFixed];
+        items[i + 1].minX = NSMinX(frame), items[i + 1].maxX = NSMaxX(frame);
+        items[i + 1].minY = NSMinY(frame), items[i + 1].maxY = NSMaxY(frame);
+    }
+    for (NSUInteger i = 0; i < views; i++) {
         NSView *view = i < count ? [subviews objectAtIndex:i] : [deeper objectAtIndex:i - count];
         NSRect frame = [view frame];
 
@@ -325,8 +389,8 @@ static const char constraintsKey, translatesKey;
                     continue;
 
                 // this view's own frame is given: solve for the other item instead
-                if (first == &items[0]) {
-                    if (second == NULL || second == &items[0])
+                if (first->fixed) {
+                    if (second == NULL || second->fixed)
                         continue;
                     setAttribute(second, a2, (attributeValue(first, a1, flipped) - [c constant]) / multiplier, flipped);
                     continue;
@@ -335,7 +399,7 @@ static const char constraintsKey, translatesKey;
                 CGFloat value = (second ? attributeValue(second, a2, flipped) * multiplier : 0) + [c constant];
 
                 // two siblings' edges: the one with a fixed size on this axis keeps it and the other follows
-                if (second != NULL && second != &items[0] && second != first && !sizeOrCenter &&
+                if (second != NULL && !second->fixed && second != first && !sizeOrCenter &&
                     fixesSize(constraints, first->view, isHorizontal(a1) ? NSLayoutAttributeWidth : NSLayoutAttributeHeight) &&
                     !fixesSize(constraints, second->view, isHorizontal(a2) ? NSLayoutAttributeWidth : NSLayoutAttributeHeight)) {
                     setAttribute(second, a2, (attributeValue(first, a1, flipped) - [c constant]) / multiplier, flipped);
@@ -355,6 +419,10 @@ static const char constraintsKey, translatesKey;
             [items[i].view setNeedsDisplay:YES];
         }
     }
+    for (NSUInteger i = 1 + views; i < 1 + views + [guides count]; i++)
+        if (!items[i].fixed)
+            [(NSLayoutGuide *)items[i].view _pdSetFrame:NSMakeRect(items[i].minX, items[i].minY, fmax(0, items[i].maxX - items[i].minX),
+                                                                    fmax(0, items[i].maxY - items[i].minY))];
     free(items);
     [self setNeedsDisplay:YES];
 }

@@ -80,6 +80,9 @@ typedef enum {
     NSBezelStyleToolbar = 11,
     NSBezelStyleAccessoryBarAction = 12,
     NSBezelStyleAccessoryBar = 13,
+    NSBezelStyleBadge = 15,
+    // a bezel of Liquid Glass, tinted by bezelColor
+    NSBezelStyleGlass = 16,
 } NSBezelStyle;
 
 typedef enum {

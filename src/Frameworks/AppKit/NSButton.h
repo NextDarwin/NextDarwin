@@ -8,6 +8,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #import <AppKit/NSControl.h>
 #import <AppKit/NSButtonCell.h>
+#import <AppKit/NSTintProminence.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -61,6 +62,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property BOOL hasDestructiveAction;
 
 @property NSImageScaling imageScaling;
+
+// how strongly the button takes the tint colour: primary for the preferred action, secondary for a reasonable alternative
+@property NSTintProminence tintProminence;
+
+// the shape of the bezel, automatic by default
+@property NSControlBorderShape borderShape;
 @end
 
 

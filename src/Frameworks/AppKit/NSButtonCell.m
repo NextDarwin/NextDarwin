@@ -32,6 +32,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/PDControlDrawing.h>
 #import <AppKit/NSInterfaceTheme.h>
 #import <AppKit/NSShadow.h>
+#import <AppKit/NSButton.h>
+#import <AppKit/NSBezierPath.h>
+#import <AppKit/NSView-Private.h>
 
 // leading and trailing are left and right in a left-to-right layout
 static NSCellImagePosition physicalPosition(NSCellImagePosition position) {
@@ -347,6 +350,9 @@ static const float kImageMargin = 2.;
    if(_bezelStyle==NSShadowlessSquareBezelStyle)
     return NO;
    if(_bezelStyle==NSRecessedBezelStyle)
+    return NO;
+   // glass shows what is behind it
+   if(_bezelStyle==NSBezelStyleGlass)
     return NO;
 
    return ![self isTransparent] && [self isBordered];
@@ -823,9 +829,49 @@ static NSUInteger sizeIndex(NSControlSize size) {
    return (size==NSSmallControlSize) ? 1 : (size==NSMiniControlSize) ? 2 : 0;
 }
 
+// macOS 26 bezels are 16, 20, 24, 28 and 36 points tall from mini to extra large, compact metrics keep macOS 15's rows
+static CGFloat bezelRows(NSControlSize size,BOOL compact) {
+   if(compact)
+    return kPushBezelRows[sizeIndex(size)];
+   switch(size){
+    case NSMiniControlSize: return 16;
+    case NSSmallControlSize: return 20;
+    case NSControlSizeLarge: return 28;
+    case NSControlSizeExtraLarge: return 36;
+    default: return 24;
+   }
+}
+
+static CGFloat bezelCentreHeight(NSControlSize size,BOOL compact) {
+   return compact ? kPushCentreHeight[sizeIndex(size)] : bezelRows(size,NO)+2;
+}
+
+-(BOOL)_pdCompactMetrics {
+   return PDUsesCompactControlMetrics(_controlView);
+}
+
+-(BOOL)_pdIsGlassBezel {
+   return _bezelStyle==NSBezelStyleGlass && [self isBordered];
+}
+
+-(NSControlBorderShape)_pdBorderShape {
+   return [_controlView isKindOfClass:[NSButton class]] ? [(NSButton *)_controlView borderShape] : NSControlBorderShapeAutomatic;
+}
+
+// the default button is primary unless the button says otherwise, nothing is tinted in a window that is not key
+-(PDTint)_pdTintInView:(NSView *)controlView active:(BOOL)active {
+   NSTintProminence prominence=[controlView isKindOfClass:[NSButton class]] ? [(NSButton *)controlView tintProminence] : NSTintProminenceAutomatic;
+
+   if(prominence==NSTintProminenceAutomatic)
+    prominence=([self _isModernDefault:controlView] && _bezelStyle!=NSRegularSquareBezelStyle) ? NSTintProminencePrimary : NSTintProminenceNone;
+   if(!active || prominence==NSTintProminenceNone)
+    return PDTintNone;
+   return prominence==NSTintProminencePrimary ? PDTintPrimary : PDTintSecondary;
+}
+
 // the room a push button's frame holds around the bezel it draws, the shadow macOS puts there, which layout takes off
 -(NSSize)_alignmentInsets {
-   if(![self _isModernPushBezel] || ([self image]!=nil && [self imagePosition]!=NSNoImage && ![self isKindOfClass:[NSPopUpButtonCell class]]))
+   if(![self _pdIsGlassBezel] && (![self _isModernPushBezel] || ([self image]!=nil && [self imagePosition]!=NSNoImage && ![self isKindOfClass:[NSPopUpButtonCell class]])))
     return NSMakeSize(0,0);
    static const CGFloat dx[3]={ 10, 8, 4 };
    static const CGFloat dy[3]={ 6, 5, 3 };
@@ -846,8 +892,11 @@ static NSUInteger sizeIndex(NSControlSize size) {
 // the drawn bezel, its visual top centred in the frame as macOS does whatever the frame height
 -(NSRect)_modernBezelRectForFrame:(NSRect)frame flipped:(BOOL)flipped {
    NSUInteger i=sizeIndex(_controlSize);
+   BOOL compact=[self _pdCompactMetrics];
+   CGFloat rows=bezelRows(_controlSize,compact);
    CGFloat inset=(_bezelStyle==NSRegularSquareBezelStyle) ? 2 : kPushSideInset[i];
-   CGFloat dy=floor((frame.size.height-kPushCentreHeight[i])/2);
+   CGFloat dy=floor((frame.size.height-bezelCentreHeight(_controlSize,compact))/2);
+   NSRect bezel;
 
    // a popup's bezel runs two points from the sides and a point higher than a push button's
    if([self isKindOfClass:[NSPopUpButtonCell class]]){
@@ -856,7 +905,13 @@ static NSUInteger sizeIndex(NSControlSize size) {
    }
    // macOS offsets the bezel from the frame's origin in either orientation, so unflipped it sits lower
    frame=NSInsetRect(frame,inset,0);
-   return NSMakeRect(frame.origin.x,NSMinY(frame)+dy,frame.size.width,kPushBezelRows[i]);
+   bezel=NSMakeRect(frame.origin.x,NSMinY(frame)+dy,frame.size.width,rows);
+   // a circle is as wide as it is tall, centred
+   if([self _pdBorderShape]==NSControlBorderShapeCircle){
+    bezel.origin.x=floor(NSMidX(bezel)-rows/2);
+    bezel.size.width=rows;
+   }
+   return bezel;
 }
 
 // the accent box at the trailing end of a popup, inset three points inside the bezel
@@ -972,6 +1027,50 @@ static NSRect titleLineRect(NSAttributedString *title,NSFont *font,CGFloat x,CGF
    if([self isTransparent])
     return YES;
 
+   // on glass the image and title are centred together, white over a tint, in the label colour otherwise
+   if([self _pdIsGlassBezel]){
+    NSRect bezel=[self _modernBezelRectForFrame:frame flipped:c.flipped];
+    PDTint tint=[self _pdTintInView:controlView active:c.active];
+    BOOL tinted=[self isEnabled] && (tint==PDTintPrimary || ([controlView respondsToSelector:@selector(bezelColor)] && [(NSButton *)controlView bezelColor]!=nil));
+    NSAttributedString *glassTitle=[self _modernTitle:title onAccent:tinted];
+    NSImage *image=[self imagePosition]!=NSNoImage ? [self image] : nil;
+    BOOL titled=[glassTitle length]>0 && [self imagePosition]!=NSImageOnly;
+    CGFloat titleWidth=titled ? ceil([glassTitle size].width) : 0;
+    CGFloat x=NSMinX(bezel)+8;
+
+    if(image!=nil){
+     NSSize size=[image size];
+     CGFloat scale=MIN(1,(NSHeight(bezel)-6)/MAX(size.height,1));
+     CGFloat total;
+     NSRect imageRect;
+
+     size=NSMakeSize(round(size.width*scale),round(size.height*scale));
+     total=size.width+(titled ? 4+titleWidth : 0);
+     imageRect=NSMakeRect(floor(NSMidX(bezel)-total/2),floor(NSMidY(bezel)-size.height/2),size.width,size.height);
+     if(tinted && [image isTemplate]){
+      CGContextRef ctx=[[NSGraphicsContext currentContext] graphicsPort];
+
+      CGContextSaveGState(ctx);
+      CGContextClipToRect(ctx,NSRectToCGRect(imageRect));
+      CGContextBeginTransparencyLayer(ctx,NULL);
+      [self drawImage:image withFrame:imageRect inView:controlView];
+      [[NSColor whiteColor] set];
+      NSRectFillUsingOperation(imageRect,NSCompositeSourceAtop);
+      CGContextEndTransparencyLayer(ctx);
+      CGContextRestoreGState(ctx);
+     }
+     else
+      [self drawImage:image withFrame:imageRect inView:controlView];
+     x=NSMaxX(imageRect)+4;
+    }
+    if(titled){
+     CGFloat width=image!=nil ? titleWidth+1 : NSWidth(bezel)-16;
+
+     [self drawTitle:glassTitle withFrame:titleLineRect(glassTitle,font,x,width,NSMidY(bezel),0.5,c.flipped) inView:controlView];
+    }
+    return YES;
+   }
+
    if([self imagePosition]==NSImageLeft && isToggleImage([self image],&radio)){
     CGFloat size=kToggleBox[i];
     CGFloat titleX=frame.origin.x+kToggleTitleInset[i];
@@ -1046,11 +1145,19 @@ static NSRect titleLineRect(NSAttributedString *title,NSFont *font,CGFloat x,CGF
    // a popup with an item icon keeps this drawing, the icon sits at the leading edge before the title
    if([self _isModernPushBezel] && ([self image]==nil || [self imagePosition]==NSNoImage || [self isKindOfClass:[NSPopUpButtonCell class]])){
     NSRect bezel=[self _modernBezelRectForFrame:frame flipped:c.flipped];
-    BOOL onAccent=[self _isModernDefault:controlView] && c.active && [self isEnabled] && _bezelStyle!=NSRegularSquareBezelStyle;
+    PDTint tint=[self _pdTintInView:controlView active:c.active];
+    BOOL onAccent=tint==PDTintPrimary && [self isEnabled];
     NSRect body=PDRectFromTop(bezel,c.flipped,1,bezel.size.height-2);
     NSRect titleRect;
 
     title=[self _modernTitle:title onAccent:onAccent];
+    // a secondary button's title takes the accent colour its bezel is washed with
+    if(tint==PDTintSecondary && [self isEnabled] && [title length] && ![_titleOrAttributedTitle isKindOfClass:[NSAttributedString class]]){
+     NSMutableAttributedString *accented=[[title mutableCopy] autorelease];
+
+     [accented addAttribute:NSForegroundColorAttributeName value:PDAccentColor(c) range:NSMakeRange(0,[accented length])];
+     title=accented;
+    }
     if([title length]){
      if([self isKindOfClass:[NSPopUpButtonCell class]]){
       NSRect box=[self _modernArrowBoxForBezel:bezel flipped:c.flipped];
@@ -1073,7 +1180,7 @@ static NSRect titleLineRect(NSAttributedString *title,NSFont *font,CGFloat x,CGF
       NSRect room=[self titleRectForBounds:frame];
 
       // the face is a little wider than macOS draws a title in, so a title that nearly fills the room keeps the bezel's margin to itself
-      titleRect=titleLineRect(title,font,NSMinX(room)-2,room.size.width+4,NSMidY(pushTitleRect(frame,i)),0.5,c.flipped);
+      titleRect=titleLineRect(title,font,NSMinX(room)-2,room.size.width+4,([self _pdCompactMetrics] ? NSMidY(pushTitleRect(frame,i)) : NSMidY(body)),0.5,c.flipped);
      }
      [self drawTitle:title withFrame:titleRect inView:controlView];
     }
@@ -1088,6 +1195,29 @@ static NSRect titleLineRect(NSAttributedString *title,NSFont *font,CGFloat x,CGF
    if(frame.size.width<1 || frame.size.height<1)
     return;
    BOOL defaulted=([[controlView window] defaultButtonCell] == self);
+
+   // glass is refracted from what lies behind the button, tinted by bezelColor or the accent colour it is prominent with
+   if([self _pdIsGlassBezel]){
+    PDDrawContext c=PDCurrentDrawContext(controlView);
+    NSRect bezel=[self _modernBezelRectForFrame:frame flipped:c.flipped];
+    CGFloat radius=PDBorderRadius([self _pdBorderShape],_controlSize,NSHeight(bezel),[self _pdCompactMetrics]);
+    PDTint tint=[self _pdTintInView:controlView active:c.active];
+    BOOL pressed=([self highlightsBy]&(NSPushInCellMask|NSChangeGrayCellMask|NSChangeBackgroundCellMask)) && [self isHighlighted];
+    NSColor *color=[controlView respondsToSelector:@selector(bezelColor)] ? [(NSButton *)controlView bezelColor] : nil;
+
+    if(color==nil && tint!=PDTintNone)
+     color=PDAccentColor(c);
+    if(color!=nil && tint==PDTintSecondary)
+     color=[color colorWithAlphaComponent:[color alphaComponent]*0.4];
+    if(controlView!=nil)
+     PDDrawGlass(controlView,bezel,radius,color,NO,[controlView visibleRect]);
+    // pressed glass lightens in dark and darkens in light under the finger
+    if(pressed && [self isEnabled]){
+     [[NSColor colorWithCalibratedWhite:c.dark ? 1 : 0 alpha:0.12] set];
+     [[NSBezierPath bezierPathWithRoundedRect:bezel xRadius:radius yRadius:radius] fill];
+    }
+    return;
+   }
 
    if([self _isModernOtherBezel]){
     PDDrawContext c=PDCurrentDrawContext(controlView);
@@ -1106,11 +1236,13 @@ static NSRect titleLineRect(NSAttributedString *title,NSFont *font,CGFloat x,CGF
    if([self _isModernPushBezel]){
     PDDrawContext c=PDCurrentDrawContext(controlView);
     BOOL pressed=(([self highlightsBy]&NSPushInCellMask) && [self isHighlighted]) || [self isVisuallyHighlighted];
-    BOOL accent=[self _isModernDefault:controlView] && c.active && _bezelStyle!=NSRegularSquareBezelStyle;
+    PDTint tint=[self _pdTintInView:controlView active:c.active];
+    BOOL accent=tint==PDTintPrimary;
 
     NSRect bezel=[self _modernBezelRectForFrame:frame flipped:c.flipped];
+    CGFloat radius=PDBorderRadius([self _pdBorderShape],_controlSize,NSHeight(bezel),[self _pdCompactMetrics]);
 
-    PDDrawPushBezel(c,bezel,accent,pressed,[self isEnabled]);
+    PDDrawPushBezelShaped(c,bezel,radius,tint,pressed,[self isEnabled]);
     // a pulsing default button asks to be drawn again a frame later
     if(accent && !pressed && [self isEnabled] && c.active && controlView!=nil && PDThemeHasPart(@"pushButton.default.pulse")){
      [NSObject cancelPreviousPerformRequestsWithTarget:controlView selector:@selector(_pdThemePulse) object:nil];
@@ -1515,12 +1647,22 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize,NSSize frameSize,NSIma
      return NSMakeSize(width+extra[i],height[i]-1);
     return NSMakeSize(width+extra[i],height[i]);
    }
-   if([self _isModernPushBezel] && ([self image]==nil || [self imagePosition]==NSNoImage)){
+   if(([self _isModernPushBezel] || [self _pdIsGlassBezel]) && ([self image]==nil || [self imagePosition]==NSNoImage || [self _pdIsGlassBezel])){
     static const CGFloat height[3]={ 32, 27, 16 };
     static const CGFloat extra[3]={ 34, 30, 20 };
     NSUInteger i=sizeIndex(_controlSize);
+    BOOL compact=[self _pdCompactMetrics];
+    // the macOS 26 bezels keep the same room round them, a large and extra large title the room of its height
+    CGFloat h=compact ? height[i] : bezelRows(_controlSize,NO)+(i==2 ? 1 : 10);
+    CGFloat pad=(!compact && (_controlSize==NSControlSizeLarge || _controlSize==NSControlSizeExtraLarge)) ? bezelRows(_controlSize,NO)+12 : extra[i];
+    CGFloat width=ceil([[self attributedTitle] size].width)+pad;
+    NSImage *image=[self imagePosition]!=NSNoImage ? [self image] : nil;
 
-    return NSMakeSize(ceil([[self attributedTitle] size].width)+extra[i],height[i]);
+    if(image!=nil)
+     width+=MIN([image size].width,bezelRows(_controlSize,compact))+([[self title] length] && [self imagePosition]!=NSImageOnly ? 4 : 0);
+    if([self _pdBorderShape]==NSControlBorderShapeCircle)
+     width=bezelRows(_controlSize,compact)+2*kPushSideInset[i];
+    return NSMakeSize(width,h);
    }
    NSAttributedString *title=[self attributedTitle];
     NSImage            *image=[self image];

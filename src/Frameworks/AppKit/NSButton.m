@@ -277,6 +277,29 @@ static char hasDestructiveActionKey;
 	}
 }
 
+static char PDTintProminenceKey, PDBorderShapeKey;
+
+-(NSTintProminence)tintProminence {
+   return [objc_getAssociatedObject(self,&PDTintProminenceKey) integerValue];
+}
+
+-(void)setTintProminence:(NSTintProminence)prominence {
+   objc_setAssociatedObject(self,&PDTintProminenceKey,prominence ? [NSNumber numberWithInteger:prominence] : nil,OBJC_ASSOCIATION_RETAIN);
+   [self setNeedsDisplay:YES];
+}
+
+-(NSControlBorderShape)borderShape {
+   return [objc_getAssociatedObject(self,&PDBorderShapeKey) integerValue];
+}
+
+// a circle is as wide as it is tall, so the shape is part of the button's size
+-(void)setBorderShape:(NSControlBorderShape)shape {
+   objc_setAssociatedObject(self,&PDBorderShapeKey,shape ? [NSNumber numberWithInteger:shape] : nil,OBJC_ASSOCIATION_RETAIN);
+   if([self respondsToSelector:@selector(invalidateIntrinsicContentSize)])
+    [self performSelector:@selector(invalidateIntrinsicContentSize)];
+   [self setNeedsDisplay:YES];
+}
+
 @end
 
 @implementation NSButton (BindingSupport)

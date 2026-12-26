@@ -54,4 +54,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 -(void)_addDamage:(NSRect)rect;
 -(void)_addFullDamage;
 -(BOOL)_isBackingContext:(CGContextRef)port;
+
+// the radius the window's corners are rounded with, which content in a layout region keeps clear of
+-(CGFloat)_cornerRadius;
+-(void)_setCornerRadius:(CGFloat)radius;
 @end

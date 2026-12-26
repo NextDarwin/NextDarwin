@@ -16,6 +16,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <Foundation/NSKeyedArchiver.h>
 #import <AppKit/NSRaise.h>
 #import <AppKit/PDControlDrawing.h>
+#import <AppKit/NSView-Private.h>
 
 @interface NSWindow (PDScrollCopy)
 -(BOOL)_isBackingContext:(CGContextRef)port;
@@ -322,6 +323,11 @@ static BOOL collectOverlays(NSClipView *self,NSRect *rects,int *count,int max) {
     off=getenv("PD_NO_COPY_SCROLL")!=NULL;
    if(off || !_copiesOnScroll || window==nil || ![self canDraw] || ![self isOpaque]){
     PD_TRACE(@"scroll copy off: off=%d copies=%d window=%d canDraw=%d opaque=%d",off,_copiesOnScroll,window!=nil,[self canDraw],[self isOpaque]);
+    return NO;
+   }
+   // glass over the clip view drew from the pixels that would move, and draws past the rects an overlay is known by
+   if(PDBackdropViewsCover(self)){
+    PD_TRACE(@"scroll copy off: glass in front");
     return NO;
    }
    if(![window _isBackingContext:[[window graphicsContext] graphicsPort]]){

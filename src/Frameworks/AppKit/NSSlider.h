@@ -8,6 +8,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #import <AppKit/NSControl.h>
 #import <AppKit/NSSliderCell.h>
+#import <AppKit/NSTintProminence.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -45,6 +46,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (instancetype)sliderWithTarget:(id)target action:(SEL)action;
 + (instancetype)sliderWithValue:(double)value minValue:(double)minValue maxValue:(double)maxValue target:(id)target action:(SEL)action;
+
+// the value the track is filled from to the current one, minValue until it is set
+@property double neutralValue;
+
+// the track fill's tint: automatically a regular slider's fill is tinted and one with tick marks is not
+@property NSTintProminence tintProminence;
 
 @end
 

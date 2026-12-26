@@ -142,13 +142,13 @@
       "locked": {
         "lastModified": 1797296346,
         "narHash": "sha256-gZjrOWRE4RgDOEujZMwa5qqoMvRgXuKBucwAKUpAYjY=",
-        "owner": "PureDarwin",
+        "owner": "NextDarwin",
         "repo": "xnu-loader",
         "rev": "fff5c3fe430115a0d001b8834be95d16211e4255",
         "type": "github"
       },
       "original": {
-        "owner": "PureDarwin",
+        "owner": "NextDarwin",
         "ref": "xnu-12377",
         "repo": "xnu-loader",
         "type": "github"

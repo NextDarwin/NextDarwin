@@ -19,6 +19,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/NSCursor.h>
 #import <Foundation/NSKeyedArchiver.h>
 #import <AppKit/NSRaise.h>
+#import <AppKit/NSView-Private.h>
 
 NSString * const NSSplitViewDidResizeSubviewsNotification = @"NSSplitViewDidResizeSubviewsNotification";
 NSString * const NSSplitViewWillResizeSubviewsNotification = @"NSSplitViewWillResizeSubviewsNotification";
@@ -288,8 +289,25 @@ NSString * const NSSplitViewWillResizeSubviewsNotification = @"NSSplitViewWillRe
    }
 }
 
+static char kSplitLaidOutFrameKey;
+
+// where the split view put a pane, which an overlaid pane's frame no longer says once it runs under its neighbour
+static NSRect laidOutFrame(NSView *view){
+   NSValue *value=objc_getAssociatedObject(view,&kSplitLaidOutFrameKey);
+
+   return value!=nil ? [value rectValue] : [view frame];
+}
+
+-(void)_pdSetLaidOutFrame:(NSRect)frame ofSubview:(NSView *)view {
+   objc_setAssociatedObject(view,&kSplitLaidOutFrameKey,[NSValue valueWithRect:frame],OBJC_ASSOCIATION_RETAIN);
+}
+
+-(void)_pdClearLaidOutFrameOfSubview:(NSView *)view {
+   objc_setAssociatedObject(view,&kSplitLaidOutFrameKey,nil,OBJC_ASSOCIATION_RETAIN);
+}
+
 -(NSRect)dividerRectAtIndex:(unsigned)index {
-   NSRect rect=[[_subviews objectAtIndex:index] frame];
+   NSRect rect=laidOutFrame([_subviews objectAtIndex:index]);
 
    if([self isVertical]){
     rect.origin.x=rect.origin.x+rect.size.width;
@@ -649,6 +667,56 @@ static float constrainTo(float value,float min,float max){
 
 -(void)setDividerColor:(NSColor *)color {
    (void)color;
+}
+
+static char kSplitOverlaidKey;
+
+// panes a split view controller lets run under a floating sidebar or inspector: laid out in their place, drawn first
+-(NSArray *)_pdOverlaidSubviews {
+   return objc_getAssociatedObject(self,&kSplitOverlaidKey);
+}
+
+-(void)_pdSetOverlaidSubviews:(NSArray *)views {
+   objc_setAssociatedObject(self,&kSplitOverlaidKey,[views count] ? [[views copy] autorelease] : nil,OBJC_ASSOCIATION_RETAIN);
+   [self setNeedsDisplay:YES];
+}
+
+-(NSEnumerator *)_subviewsInDisplayOrderEnumerator {
+   NSArray *overlaid=[self _pdOverlaidSubviews];
+   NSMutableArray *order;
+
+   if([overlaid count]==0)
+    return [super _subviewsInDisplayOrderEnumerator];
+   order=[NSMutableArray array];
+   for(NSView *view in _subviews)
+    if([overlaid indexOfObjectIdenticalTo:view]!=NSNotFound)
+     [order addObject:view];
+   for(NSView *view in _subviews)
+    if([overlaid indexOfObjectIdenticalTo:view]==NSNotFound)
+     [order addObject:view];
+   return [order objectEnumerator];
+}
+
+// the dividers first, so they can still be dragged under an overlaid pane, then front to back in drawing order
+-(NSView *)hitTest:(NSPoint)point {
+   NSArray *overlaid=[self _pdOverlaidSubviews];
+   NSPoint local;
+
+   if([overlaid count]==0 || [self isHidden])
+    return [super hitTest:point];
+   local=[self convertPoint:point fromView:[self superview]];
+   if(!NSMouseInRect(local,[self bounds],[self isFlipped]))
+    return nil;
+   for(unsigned i=0;i+1<[_subviews count];i++)
+    if(NSMouseInRect(local,[self dividerRectAtIndex:i],[self isFlipped]))
+     return self;
+   for(NSView *view in [[[self _subviewsInDisplayOrderEnumerator] allObjects] reverseObjectEnumerator]){
+    NSView *hit=[view hitTest:local];
+
+    if(hit!=nil)
+     return hit;
+   }
+   return self;
 }
 
 @end

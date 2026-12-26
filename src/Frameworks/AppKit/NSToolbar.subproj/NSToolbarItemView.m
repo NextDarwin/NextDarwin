@@ -16,10 +16,52 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/NSColor.h>
 #import <AppKit/NSGradient.h>
 #import <AppKit/NSGraphicsContext.h>
+#import <AppKit/NSItemBadge.h>
 
 @interface NSToolbarItem(private)
 -(void)drawInRect:(NSRect)bounds highlighted:(BOOL)highlighted;
 -(NSSize)_labelSize;
+-(NSRect)_pdContentRectInBounds:(NSRect)bounds;
+-(void)_pdDrawBezelInView:(NSView *)view bounds:(NSRect)bounds dirty:(NSRect)dirty;
+@end
+
+@interface NSItemBadge (PDDrawing)
+-(NSRect)_pdFrameForItemRect:(NSRect)rect flipped:(BOOL)flipped;
+-(void)_pdDrawInRect:(NSRect)rect;
+@end
+
+// the badge over the item, a view of its own so it is drawn above an item's custom view
+@interface _NSToolbarItemBadgeView : NSView {
+   NSItemBadge *_badge;
+}
+@end
+
+@implementation _NSToolbarItemBadgeView
+
+-(void)dealloc {
+   [_badge release];
+   [super dealloc];
+}
+
+-(void)setBadge:(NSItemBadge *)badge {
+   [badge retain];
+   [_badge release];
+   _badge=badge;
+   [self setNeedsDisplay:YES];
+}
+
+-(BOOL)isOpaque {
+   return NO;
+}
+
+-(NSView *)hitTest:(NSPoint)point {
+   return nil;
+}
+
+-(void)drawRect:(NSRect)rect {
+   [_badge _pdDrawInRect:[self bounds]];
+}
+
 @end
 
 @interface NSToolbar (private)
@@ -36,19 +78,42 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 -(void)dealloc {
    _toolbarItem=nil;
+   [_badgeView release];
    [super dealloc];
+}
+
+// the badge sits over the top trailing corner of the item's image or view
+-(void)_pdUpdateBadge {
+   NSItemBadge *badge=[_toolbarItem badge];
+
+   if(badge==nil){
+    [_badgeView removeFromSuperview];
+    [_badgeView release];
+    _badgeView=nil;
+    return;
+   }
+   if(_badgeView==nil)
+    _badgeView=[[_NSToolbarItemBadgeView alloc] initWithFrame:NSZeroRect];
+   [(_NSToolbarItemBadgeView *)_badgeView setBadge:badge];
+   [_badgeView setFrame:[badge _pdFrameForItemRect:[_toolbarItem _pdContentRectInBounds:[self bounds]] flipped:[self isFlipped]]];
+   if([_badgeView superview]!=self)
+    [self addSubview:_badgeView];
+   [self setNeedsDisplay:YES];
 }
 
 -(void)setToolbarItem:(NSToolbarItem *)item {
    _toolbarItem=item;
+   [self _pdUpdateBadge];
 }
 
 -(void)setSubview:(NSView *)view {
    while([[self subviews] count])
     [[[self subviews] lastObject] removeFromSuperview];
-   
+
    if(view!=nil)
     [self addSubview:view];
+   if(_badgeView!=nil)
+    [self addSubview:_badgeView];
 }
 
 -(NSRect)availableRectForSubview
@@ -75,9 +140,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
         viewRect.origin.y=NSMinY(availableRect);
         [view setFrame: viewRect];
     }
+    [self _pdUpdateBadge];
 }
 -(NSView *)view {
-   return [[self subviews] lastObject];
+   for(NSView *view in [[self subviews] reverseObjectEnumerator])
+    if(view!=_badgeView)
+     return view;
+   return nil;
 }
 
 typedef struct {
@@ -121,7 +190,8 @@ const float kEdgeThickness = 2.f;
        edgeRect.origin.x = NSMaxX([self bounds]) - kEdgeThickness;
        [gradient drawInRect: edgeRect angle: 270];
    }
-   [_toolbarItem drawInRect:[self bounds] highlighted:_isHighlighted];  
+   [_toolbarItem _pdDrawBezelInView:self bounds:[self bounds] dirty:rect];
+   [_toolbarItem drawInRect:[self bounds] highlighted:_isHighlighted];
 }
 
 -(void)mouseDown:(NSEvent *)event {

@@ -6,6 +6,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSSliderCell.h>
+#import <AppKit/NSSlider.h>
 #import <AppKit/PDControlDrawing.h>
 #import <AppKit/NSBezierPath.h>
 #import <AppKit/NSColor.h>
@@ -337,7 +338,26 @@ static CGFloat knobDiameter(NSControlSize size) {
     else {
      track=NSMakeRect(NSMinX([self _sliderRect])+2,floor(NSMidY(disc)-thick/2+(c.flipped ? 0.5 : 0)),[self _sliderRect].size.width-4,thick);
     }
-    PDDrawSliderTrack(c,track,_isVertical,_isVertical ? NSMidY(disc) : NSMidX(disc),[self isEnabled]);
+    {
+     NSSlider *slider=[controlView isKindOfClass:[NSSlider class]] ? (NSSlider *)controlView : nil;
+     NSTintProminence prominence=slider!=nil ? [slider tintProminence] : NSTintProminenceAutomatic;
+     double range=[self maxValue]-[self minValue];
+     double neutral=slider!=nil ? [slider neutralValue] : [self minValue];
+     CGFloat f=range!=0 ? MIN(MAX((neutral-[self minValue])/range,0),1) : 0;
+     CGFloat from;
+     PDTint tint;
+
+     // automatically a plain slider fills its track with the tint and one with tick marks does not
+     if(prominence==NSTintProminenceAutomatic)
+      prominence=[self numberOfTickMarks]>0 ? NSTintProminenceNone : NSTintProminencePrimary;
+     tint=prominence==NSTintProminenceNone ? PDTintNone : prominence==NSTintProminenceSecondary ? PDTintSecondary : PDTintPrimary;
+     // the fill runs from the neutral value to the knob
+     if(_isVertical)
+      from=c.flipped ? NSMaxY(track)-f*NSHeight(track) : NSMinY(track)+f*NSHeight(track);
+     else
+      from=NSMinX(track)+f*NSWidth(track);
+     PDDrawSliderTrackRange(c,track,_isVertical,from,_isVertical ? NSMidY(disc) : NSMidX(disc),tint,[self isEnabled]);
+    }
     [self drawTickMarks];
     PDDrawSliderKnob(c,disc,[self isEnabled],[self isHighlighted]);
 }

@@ -12,9 +12,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 @interface NSToolbarItemView : NSView {
     NSToolbarItem *_toolbarItem;
     BOOL _isHighlighted;
+    NSView *_badgeView;
 }
 
 - (void)setToolbarItem:(NSToolbarItem *)item;
 - (void)setSubview:(NSView *)view;
+- (void)_pdUpdateBadge;
 
 @end

@@ -18,6 +18,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/NSFont.h>
 #import <AppKit/NSAppearance.h>
 #import <AppKit/PDControlDrawing.h>
+#import <AppKit/NSSegmentedControl.h>
 
 @interface NSSegmentedCell (Private)
 - (void)_recomputeSegmentWidths;
@@ -317,6 +318,16 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
    [self _layoutSegmentsInWidth:_lastDrawRect.size.width];
 }
 
+// the corners of a track of this height for the control's border shape
+-(CGFloat)_pdTrackRadius:(CGFloat)height inView:(NSView *)view {
+   NSControlBorderShape shape=[view isKindOfClass:[NSSegmentedControl class]] ? [(NSSegmentedControl *)view borderShape] : NSControlBorderShapeAutomatic;
+   BOOL compact=PDUsesCompactControlMetrics(view);
+
+   if(shape==NSControlBorderShapeAutomatic && compact)
+    return 6;
+   return PDBorderRadius(shape,[self controlSize],height,compact);
+}
+
 -(void)drawSegment:(NSInteger)idx inFrame:(NSRect)frame withView:(NSView *)view {
    PD_TRACE(@"NSSegmentedCell segment=%d label=\"%@\" selected=%d rect=%@",(int)idx,[[_segments objectAtIndex:idx] label],[[_segments objectAtIndex:idx] isSelected],NSStringFromRect(frame));
    NSSegmentItem *segment=[_segments objectAtIndex:idx];
@@ -337,10 +348,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
     if(selected)
      onAccent=PDDrawSegmentAccent(c,body,enabled);
     else
-     PDDrawSegmentTrack(c,body);
+     PDDrawSegmentTrackShaped(c,body,[self _pdTrackRadius:body.size.height inView:view]);
    }
    else if(selected && !flat && [self trackingMode]!=NSSegmentSwitchTrackingMomentary)
-    PDDrawSegmentSelection(c,body);
+    PDDrawSegmentSelectionShaped(c,body,[self _pdTrackRadius:body.size.height+2 inView:view]-1);
    if(image!=nil){
     NSSize size=[image size];
     CGFloat lw=[label length] ? ceil([label sizeWithAttributes:[NSDictionary dictionaryWithObject:[self _segmentFont] forKey:NSFontAttributeName]].width)+4 : 0;
@@ -382,7 +393,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
    _lastDrawRect=cellFrame;
    [self _layoutSegmentsInWidth:cellFrame.size.width];
    if([self segmentStyle]!=8)
-    PDDrawSegmentTrack(c,track);
+    PDDrawSegmentTrackShaped(c,track,[self _pdTrackRadius:track.size.height inView:controlView]);
 
    for(i=0; i<count; i++)
     if([[_segments objectAtIndex:i] isSelected])

@@ -129,5 +129,13 @@ APPKIT_EXPORT NSString *const NSControlTextDidEndEditingNotification;
 - (BOOL)control:(NSControl *)control isValidObject:(id)obj;
 @end
 
+typedef NS_ENUM(NSInteger, NSControlBorderShape) {
+    // what the control size and context call for: rounded rectangles up to the regular size, capsules above it
+    NSControlBorderShapeAutomatic,
+    NSControlBorderShapeCapsule,
+    NSControlBorderShapeRoundedRectangle,
+    NSControlBorderShapeCircle
+} NS_SWIFT_NAME(NSControl.BorderShape);
+
 
 NS_ASSUME_NONNULL_END

@@ -1,5 +1,5 @@
 # amdgpu sources from drm-kmod's amd/amdgpu/Makefile, without SI/CIK display (dce60),
-# RDNA4 (dcn401, vcn5, jpeg5), vkms, isp, hdcp and the debugfs crc code
+# vkms, isp, hdcp and the debugfs crc code
 set(PD_DRM_AMDGPU_SOURCES
     amd/acp/acp_hw.c
     amd/amdgpu/amdgpu_aca.c
@@ -165,6 +165,8 @@ set(PD_DRM_AMDGPU_SOURCES
     amd/amdgpu/jpeg_v4_0.c
     amd/amdgpu/jpeg_v4_0_3.c
     amd/amdgpu/jpeg_v4_0_5.c
+    amd/amdgpu/jpeg_v5_0_0.c
+    amd/amdgpu/jpeg_v5_0_1.c
     amd/pm/legacy-dpm/kv_dpm.c
     amd/pm/legacy-dpm/kv_smc.c
     amd/pm/legacy-dpm/legacy_dpm.c
@@ -251,6 +253,8 @@ set(PD_DRM_AMDGPU_SOURCES
     amd/amdgpu/vcn_v4_0.c
     amd/amdgpu/vcn_v4_0_3.c
     amd/amdgpu/vcn_v4_0_5.c
+    amd/amdgpu/vcn_v5_0_0.c
+    amd/amdgpu/vcn_v5_0_1.c
     amd/amdgpu/vega10_ih.c
     amd/amdgpu/vega10_reg_init.c
     amd/amdgpu/vega20_ih.c
@@ -505,6 +509,24 @@ set(PD_DRM_AMDGPU_SOURCES
     amd/display/dc/hwss/dcn351/dcn351_hwseq.c
     amd/display/dc/resource/dcn351/dcn351_resource.c
     amd/display/dc/irq/dcn351/irq_service_dcn351.c
+    amd/display/dc/clk_mgr/dcn401/dcn401_clk_mgr.c
+    amd/display/dc/clk_mgr/dcn401/dcn401_clk_mgr_smu_msg.c
+    amd/display/dc/dccg/dcn401/dcn401_dccg.c
+    amd/display/dc/dio/dcn401/dcn401_dio_link_encoder.c
+    amd/display/dc/dio/dcn401/dcn401_dio_stream_encoder.c
+    amd/display/dc/dml/dcn401/dcn401_fpu.c
+    amd/display/dc/dpp/dcn401/dcn401_dpp.c
+    amd/display/dc/dpp/dcn401/dcn401_dpp_cm.c
+    amd/display/dc/dpp/dcn401/dcn401_dpp_dscl.c
+    amd/display/dc/dsc/dcn401/dcn401_dsc.c
+    amd/display/dc/hubbub/dcn401/dcn401_hubbub.c
+    amd/display/dc/hubp/dcn401/dcn401_hubp.c
+    amd/display/dc/hwss/dcn401/dcn401_hwseq.c
+    amd/display/dc/hwss/dcn401/dcn401_init.c
+    amd/display/dc/mpc/dcn401/dcn401_mpc.c
+    amd/display/dc/optc/dcn401/dcn401_optc.c
+    amd/display/dc/resource/dcn401/dcn401_resource.c
+    amd/display/dc/irq/dcn401/irq_service_dcn401.c
     amd/display/dc/dcn31/dcn31_afmt.c
     amd/display/dc/dcn31/dcn31_apg.c
     amd/display/dc/clk_mgr/dcn31/dcn31_smu.c
@@ -603,6 +625,7 @@ set(PD_DRM_AMDGPU_SOURCES
     amd/display/dc/gpio/dcn315/hw_factory_dcn315.c
     amd/display/dc/gpio/dcn30/hw_factory_dcn30.c
     amd/display/dc/gpio/dcn32/hw_factory_dcn32.c
+    amd/display/dc/gpio/dcn401/hw_factory_dcn401.c
     amd/display/dc/gpio/dcn30/hw_translate_dcn30.c
     amd/display/dc/gpio/dce110/hw_translate_dce110.c
     amd/display/dc/gpio/dce120/hw_translate_dce120.c
@@ -612,6 +635,7 @@ set(PD_DRM_AMDGPU_SOURCES
     amd/display/dc/gpio/dcn21/hw_translate_dcn21.c
     amd/display/dc/gpio/dcn315/hw_translate_dcn315.c
     amd/display/dc/gpio/dcn32/hw_translate_dcn32.c
+    amd/display/dc/gpio/dcn401/hw_translate_dcn401.c
     amd/display/dc/hdcp/hdcp_msg.c
     amd/display/dc/irq/irq_service.c
     amd/display/dc/irq/dce110/irq_service_dce110.c
@@ -682,6 +706,7 @@ set(PD_DRM_AMDGPU_SOURCES
     amd/display/dmub/src/dmub_dcn315.c
     amd/display/dmub/src/dmub_dcn316.c
     amd/display/dmub/src/dmub_dcn351.c
+    amd/display/dmub/src/dmub_dcn401.c
     amd/display/dmub/src/dmub_reg.c
     amd/display/dmub/src/dmub_srv.c
     amd/display/dmub/src/dmub_srv_stat.c

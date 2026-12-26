@@ -3,7 +3,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     iig-tools.url = "github:PureDarwin/iig-tools";
     kc-tools.url = "github:PureDarwin/kc-tools/xnu-12377";
-    xnu-loader.url = "github:PureDarwin/xnu-loader/xnu-12377";
+    xnu-loader.url = "github:NextDarwin/xnu-loader/xnu-12377";
     # the interim corecrypto fork, the submodule at external/corecrypto
     self.submodules = true;
     corecrypto-src = {
@@ -2500,6 +2500,10 @@
             navi32 = [ "gc_11_0_3" "psp_13_0_10" "smu_13_0_10" "sdma_6_0_3" "dcn_3_2_0" "vcn_4_0_0" ];
             # navi 33 (radeon rx 7600 and 7700s), its gc, psp, smu, sdma, dcn and vcn ip versions
             navi33 = [ "gc_11_0_2" "psp_13_0_7" "smu_13_0_7" "sdma_6_0_2" "dcn_3_2_1" "vcn_4_0_4" ];
+            # navi 44 (radeon rx 9060 xt and 9060), its gc, psp, smu, sdma, dcn and vcn ip versions
+            navi44 = [ "gc_12_0_0" "psp_14_0_2" "smu_14_0_2" "sdma_7_0_0" "dcn_4_0_1" "vcn_5_0_0" ];
+            # navi 48 (radeon rx 9070 xt and 9070), its gc, psp, smu, sdma, dcn and vcn ip versions
+            navi48 = [ "gc_12_0_1" "psp_14_0_3" "smu_14_0_3" "sdma_7_0_1" "dcn_4_0_1" "vcn_5_0_0" ];
             # raven ridge and picasso apus (vega 3, 8 and 11) predate ip discovery, codename files
             raven = [ "raven_" "raven2_" "picasso_" ];
             # gcn2 (sea islands) also predates ip discovery: the kaveri, kabini and mullins apus, bonaire and hawaii dgpus
@@ -2671,7 +2675,7 @@
               "PDMS9133.kext" ];
           };
           # what every desktop image carries for the drm drivers: the combined aux KC and firmware
-          gpuDefaultPackages = [ gpuAuxFiles (mkAmdgpuFirmware [ "granite-ridge" "mendocino" "navi10" "navi12" "navi14" "navi21" "navi22" "navi23" "navi24" "navi31" "navi32" "navi33" "raven" "renoir" "rembrandt" "phoenix" "strix-point" "kaveri" "kabini" "mullins" "polaris10" "polaris11" "polaris12" "vegam" ]) i915Firmware iwlwifiFirmwareBuild
+          gpuDefaultPackages = [ gpuAuxFiles (mkAmdgpuFirmware [ "granite-ridge" "mendocino" "navi10" "navi12" "navi14" "navi21" "navi22" "navi23" "navi24" "navi31" "navi32" "navi33" "navi44" "navi48" "raven" "renoir" "rembrandt" "phoenix" "strix-point" "kaveri" "kabini" "mullins" "polaris10" "polaris11" "polaris12" "vegam" ]) i915Firmware iwlwifiFirmwareBuild
             # the gsp firmware nouveau loads for turing, ampere and ada cards
             nouveauFirmware ];
           gpuAuxFiles = pkgs.runCommand "puredarwin-gpu-aux" { meta.license = with lib.licenses; [ bsd3 mpl20 bsd2 mit ]; } ''
@@ -2688,7 +2692,7 @@
             # venus on the stock libdrm and PDDRMvirtio's render node, in place of the libdrm-virtgpu one
             extraPackages = builtins.filter (p: p != mesaVenusWaylandBuild && p != libdrmVirtgpuBuild)
               (dropGpuDefaults old.extraPackages) ++ [ mesaVenusDrmBuild userlandBuild gpuAuxFiles
-              (mkAmdgpuFirmware [ "granite-ridge" "mendocino" "navi10" "navi12" "navi14" "navi21" "navi22" "navi23" "navi24" "navi31" "navi32" "navi33" "raven" "renoir" "rembrandt" "phoenix" "strix-point" "kaveri" "kabini" "mullins" "polaris10" "polaris11" "polaris12" "vegam" ]) i915Firmware gfxInfoTool
+              (mkAmdgpuFirmware [ "granite-ridge" "mendocino" "navi10" "navi12" "navi14" "navi21" "navi22" "navi23" "navi24" "navi31" "navi32" "navi33" "navi44" "navi48" "raven" "renoir" "rembrandt" "phoenix" "strix-point" "kaveri" "kabini" "mullins" "polaris10" "polaris11" "polaris12" "vegam" ]) i915Firmware gfxInfoTool
               radvFiles libdrmAmdgpuBuild libvaBuild vulkanLoaderNoxBuild vulkanToolsNoxBuild i915GlFiles i915GlNeuswcEnv pdgltriBuild libelfBuild nouveauFirmware
               radeonFirmware iwlwifiFirmwareBuild ]
               # Ladybird as the browser, and the Nox GTK stack image-wayland has with the libraries

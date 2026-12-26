@@ -1,5 +1,6 @@
 // NSModernAppKit.m - newer API on existing AppKit classes that current applications use
 // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+// Copyright (c) 2026 The NextDarwin Project
 
 #import <AppKit/NSModernAppKit.h>
 #import <AppKit/NSClipView.h>
@@ -12,6 +13,9 @@
 #import <AppKit/NSAccessibility.h>
 #import <AppKit/NSWindow-Private.h>
 #import <AppKit/PDAssetCatalog.h>
+#import <AppKit/PDControlDrawing.h>
+#import <AppKit/NSInterfaceTheme.h>
+#import <AppKit/NSToolbar.h>
 #import "NSWindowMenuBar.h"
 #import <objc/runtime.h>
 #import <math.h>
@@ -247,6 +251,45 @@ static char PDClipsToBoundsKey, PDViewIdentifierKey, PDWindowIdentifierKey;
 
 @implementation NSWindow (ModernWindow)
 
+static char PDWindowCornerRadiusKey;
+
+// macOS 26 rounds a window round its toolbar's glass, 26 points for the unified styles, 20 for the compact one, and
+// round the window controls alone, 16 points; the earlier design keeps the theme's radius
+- (CGFloat)_cornerRadius
+{
+    NSNumber *set = PDGet(self, &PDWindowCornerRadiusKey);
+    NSUInteger mask = [self styleMask];
+    NSToolbar *toolbar = [self toolbar];
+
+    if (set != nil)
+        return [set doubleValue];
+    if (mask & NSFullScreenWindowMask)
+        return 0;
+    if (!PDUsesLiquidGlassDesign())
+        return (mask & NSTitledWindowMask) || [self isSheet] ? PDThemeMetric([self isSheet] ? @"sheetCornerRadius" : @"windowCornerRadius") : 0;
+    if ([self isSheet])
+        return 26;
+    if (!(mask & NSTitledWindowMask))
+        return 0;
+    if (toolbar == nil || ![toolbar isVisible])
+        return 16;
+    switch ([self toolbarStyle]) {
+    case NSWindowToolbarStyleUnifiedCompact:
+        return 20;
+    case NSWindowToolbarStyleExpanded:
+    case NSWindowToolbarStylePreference:
+        return 16;
+    default:
+        return 26;
+    }
+}
+
+- (void)_setCornerRadius:(CGFloat)radius
+{
+    PDSet(self, &PDWindowCornerRadiusKey, [NSNumber numberWithDouble:radius]);
+    [[self _backgroundView] setNeedsDisplay:YES];
+}
+
 - (NSString *)identifier
 {
     return PDGet(self, &PDWindowIdentifierKey);
@@ -372,30 +415,96 @@ static char PDAccessibilityLabelKey, PDLayoutDirectionKey;
     PDSetInteger(self, &PDClipsToBoundsKey, clips);
 }
 
-- (NSEdgeInsets)safeAreaInsets
+static NSEdgeInsets PDGetInsets(id object, const void *key)
 {
-    return NSEdgeInsetsMake(0, 0, 0, 0);
+    NSValue *value = PDGet(object, key);
+    NSEdgeInsets insets = { 0, 0, 0, 0 };
+
+    if (value != nil)
+        [value getValue:&insets];
+    return insets;
 }
 
+static void PDSetInsets(id object, const void *key, NSEdgeInsets insets)
+{
+    BOOL zero = insets.top == 0 && insets.left == 0 && insets.bottom == 0 && insets.right == 0;
+
+    PDSet(object, key, zero ? nil : [NSValue valueWithBytes:&insets objCType:@encode(NSEdgeInsets)]);
+}
+
+static char PDAdditionalSafeAreaKey, PDSafeAreaAdjustmentKey;
+
+// what the superview's safe area leaves of the bounds, the window's content layout rect at the top of the hierarchy,
+// narrowed by what the view adds itself and what a split view item adds for the sidebar and accessories over it
 - (NSRect)safeAreaRect
 {
-    NSRect b = [self bounds];
-    NSEdgeInsets i = [self safeAreaInsets];
-    b.origin.x += i.left;
-    b.origin.y += i.bottom;
-    b.size.width = b.size.width > i.left + i.right ? b.size.width - i.left - i.right : 0;
-    b.size.height = b.size.height > i.top + i.bottom ? b.size.height - i.top - i.bottom : 0;
-    return b;
+    NSRect bounds = [self bounds], safe = bounds;
+    NSView *superview = [self superview];
+    NSEdgeInsets add = PDGetInsets(self, &PDAdditionalSafeAreaKey), adjust = PDGetInsets(self, &PDSafeAreaAdjustmentKey);
+
+    if (superview != nil)
+        safe = [self convertRect:[superview safeAreaRect] fromView:superview];
+    else if ([self window] != nil)
+        safe = [self convertRect:[[self window] contentLayoutRect] fromView:nil];
+    CGFloat x0 = MAX(NSMinX(safe), NSMinX(bounds)) + add.left + adjust.left;
+    CGFloat x1 = MIN(NSMaxX(safe), NSMaxX(bounds)) - add.right - adjust.right;
+    CGFloat y0 = MAX(NSMinY(safe), NSMinY(bounds)), y1 = MIN(NSMaxY(safe), NSMaxY(bounds));
+
+    if ([self isFlipped]) {
+        y0 += add.top + adjust.top;
+        y1 -= add.bottom + adjust.bottom;
+    } else {
+        y0 += add.bottom + adjust.bottom;
+        y1 -= add.top + adjust.top;
+    }
+    x0 = MIN(MAX(x0, NSMinX(bounds)), NSMaxX(bounds));
+    y0 = MIN(MAX(y0, NSMinY(bounds)), NSMaxY(bounds));
+    return NSMakeRect(x0, y0, MAX(0, MIN(x1, NSMaxX(bounds)) - x0), MAX(0, MIN(y1, NSMaxY(bounds)) - y0));
+}
+
+- (NSEdgeInsets)safeAreaInsets
+{
+    NSRect bounds = [self bounds], safe = [self safeAreaRect];
+    NSEdgeInsets insets;
+
+    insets.left = NSMinX(safe) - NSMinX(bounds);
+    insets.right = NSMaxX(bounds) - NSMaxX(safe);
+    if ([self isFlipped]) {
+        insets.top = NSMinY(safe) - NSMinY(bounds);
+        insets.bottom = NSMaxY(bounds) - NSMaxY(safe);
+    } else {
+        insets.top = NSMaxY(bounds) - NSMaxY(safe);
+        insets.bottom = NSMinY(safe) - NSMinY(bounds);
+    }
+    return insets;
 }
 
 - (NSEdgeInsets)additionalSafeAreaInsets
 {
-    return NSEdgeInsetsMake(0, 0, 0, 0);
+    return PDGetInsets(self, &PDAdditionalSafeAreaKey);
 }
 
 - (void)setAdditionalSafeAreaInsets:(NSEdgeInsets)insets
 {
-    (void)insets;
+    PDSetInsets(self, &PDAdditionalSafeAreaKey, insets);
+    [self setNeedsLayout:YES];
+    [self setNeedsDisplay:YES];
+}
+
+- (NSEdgeInsets)_pdSafeAreaInsetAdjustment
+{
+    return PDGetInsets(self, &PDSafeAreaAdjustmentKey);
+}
+
+- (void)_pdSetSafeAreaInsetAdjustment:(NSEdgeInsets)insets
+{
+    NSEdgeInsets old = PDGetInsets(self, &PDSafeAreaAdjustmentKey);
+
+    if (old.top == insets.top && old.left == insets.left && old.bottom == insets.bottom && old.right == insets.right)
+        return;
+    PDSetInsets(self, &PDSafeAreaAdjustmentKey, insets);
+    [self setNeedsLayout:YES];
+    [self setNeedsDisplay:YES];
 }
 
 - (BOOL)allowsExpansionToolTips

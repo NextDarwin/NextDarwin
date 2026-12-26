@@ -199,6 +199,17 @@ static char PDSelectedBezelColorKey, PDSpringLoadedKey;
 -(void)setSpringLoaded:(BOOL)value {
    objc_setAssociatedObject(self,&PDSpringLoadedKey,[NSNumber numberWithBool:value],OBJC_ASSOCIATION_RETAIN);
 }
+
+static char PDSegmentBorderShapeKey;
+
+-(NSControlBorderShape)borderShape {
+   return [objc_getAssociatedObject(self,&PDSegmentBorderShapeKey) integerValue];
+}
+
+-(void)setBorderShape:(NSControlBorderShape)shape {
+   objc_setAssociatedObject(self,&PDSegmentBorderShapeKey,shape ? [NSNumber numberWithInteger:shape] : nil,OBJC_ASSOCIATION_RETAIN);
+   [self setNeedsDisplay:YES];
+}
 @end
 
 @implementation NSSegmentedControl (Bindings)

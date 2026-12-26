@@ -69,6 +69,9 @@ typedef NSInteger NSSegmentStyle;
 + (instancetype)segmentedControlWithLabels:(NSArray *)labels trackingMode:(NSSegmentSwitchTracking)trackingMode target:(id)target action:(SEL)action;
 + (instancetype)segmentedControlWithImages:(NSArray *)images trackingMode:(NSSegmentSwitchTracking)trackingMode target:(id)target action:(SEL)action;
 
+// the shape of the track, automatic by default
+@property NSControlBorderShape borderShape;
+
 @end
 
 

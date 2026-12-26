@@ -197,6 +197,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <AppKit/NSLayoutAnchor.h>
 #import <AppKit/NSStackView.h>
 #import <AppKit/NSGlassEffectView.h>
+#import <AppKit/NSBackgroundExtensionView.h>
+#import <AppKit/NSSplitViewItemAccessoryViewController.h>
+#import <AppKit/NSItemBadge.h>
+#import <AppKit/NSTintProminence.h>
+#import <AppKit/NSLayoutGuide.h>
+#import <AppKit/NSViewLayoutRegion.h>
 #import <AppKit/NSMenuItemBadge.h>
 
 #import <ApplicationServices/ApplicationServices.h>
